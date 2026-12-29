@@ -745,12 +745,14 @@ mod tests {
         let fixed = [
             "motion_start", "sink_rate", "pull_up", "gear", "over_g", "high_aoa", "bingo_fuel",
             // flight.rs
-            "alt_500", "alt_100", "alt_50", "alt_30", "alt_10", "approach_fast", "approach_slow",
+            "alt_500", "alt_250", "alt_100", "alt_50", "alt_30", "alt_10", "approach_fast", "approach_slow",
             "speedbrake", "overspeed", "gear_speed", "bank_angle", "flameout", "bingo_10min",
             "bingo_5min",
             // armament.rs
             "guns", "guns_empty", "weapon_released", "stores_released", "winchester", "rwr_lock",
             "rwr_missile", "chaff_low", "chaff_out", "flare_low", "flare_out",
+            // chatter.rs
+            "chatter_air", "chatter_ground",
         ];
         for id in fixed.into_iter().chain(LAMPS.iter().map(|l| l.callout.id)) {
             assert!(is_known_id(id), "callout id {id} has no lines");

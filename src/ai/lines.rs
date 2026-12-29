@@ -101,6 +101,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("lamp_fwd_fuel_low", "Forward fuel low light."),
     ("lamp_aft_fuel_low", "Aft fuel low light."),
     ("alt_500", "Five hundred."),
+    ("alt_250", "Two fifty."),
     ("alt_100", "One hundred."),
     ("alt_50", "Fifty."),
     ("alt_30", "Thirty."),
@@ -125,6 +126,8 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("chaff_out", "Out of chaff."),
     ("flare_low", "Low flares."),
     ("flare_out", "Out of flares."),
+    ("chatter_air", "Nice and quiet up here."),
+    ("chatter_ground", "Engine is running. Ready when you are."),
 ];
 
 #[cfg(test)]

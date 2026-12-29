@@ -1,4 +1,5 @@
 mod armament;
+mod chatter;
 mod checks;
 mod flight;
 mod telemetry;

@@ -339,7 +339,8 @@
       "The nuclear light is on.",
       "We have a nuclear light.",
       "Nuclear light is lit.",
-      "Check the nuclear light."
+      "Check the nuclear light.",
+      "Wait this is simulated"
     ]
   },
   "lamp_obogs": {
@@ -349,7 +350,9 @@
       "The obogs light is on.",
       "We have an obogs light.",
       "Obogs light is lit.",
-      "Check the obogs light."
+      "Check the obogs light.",
+      "Get us lower, obogs is out.",
+      "obogs obogs"
     ]
   },
   "lamp_atf_not_engaged": {
@@ -369,7 +372,8 @@
       "The cabin pressure light is on.",
       "We have a cabin pressure light.",
       "Cabin pressure light is lit.",
-      "Check the cabin pressure light."
+      "Check the cabin pressure light.",
+      "I think we have a leak"
     ]
   },
   "lamp_fwd_fuel_low": {
@@ -403,13 +407,23 @@
       "Five hundred above."
     ]
   },
+  "alt_250": {
+    "enabled": true,
+    "lines": [
+      "Two fifty.",
+      "Two fifty feet.",
+      "Two hundred fifty.",
+      "Two fifty, looking good."
+    ]
+  },
   "alt_100": {
     "enabled": true,
     "lines": [
       "One hundred.",
       "One hundred feet.",
       "One hundred, nearly there.",
-      "One hundred above."
+      "One hundred above.",
+      "One hundred, one hundred one, one hundred two, ah I won't, but I could, just remember that"
     ]
   },
   "alt_50": {
@@ -417,7 +431,8 @@
     "lines": [
       "Fifty.",
       "Fifty feet.",
-      "Fifty, get ready to flare."
+      "Fifty, get ready to flare.",
+      "Standby the flare"
     ]
   },
   "alt_30": {
@@ -425,7 +440,8 @@
     "lines": [
       "Thirty.",
       "Thirty feet.",
-      "Thirty, here it comes."
+      "Thirty, here it comes.",
+      "Check the chute. . Unless your too cool for that."
     ]
   },
   "alt_10": {
@@ -445,8 +461,7 @@
       "You're fast.",
       "Fast, bring the speed back.",
       "A little fast on final.",
-      "Fast, watch your speed.",
-
+      "Fast, watch your speed."
     ]
   },
   "approach_slow": {
@@ -456,7 +471,8 @@
       "You're slow.",
       "Slow, add some power.",
       "Getting slow on final.",
-      "Slow, watch your angle of attack."
+      "Slow, watch your angle of attack.",
+      "Ahhhhhhhhhhhhhhhh we aren't gonna make it!! Ahhhhhh"
     ]
   },
   "speedbrake": {
@@ -559,7 +575,12 @@
       "Weapon released.",
       "It's off the rail. Weapon away.",
       "Weapon away, good luck little buddy.",
-      "Weapon released, watch it."
+      "Weapon released, watch it.",
+      "Warhead towards forhead",
+      "Get fucked!!",
+      "Death from above",
+      "Jiggle goes the jet",
+      "Freedom dispensed"
     ]
   },
   "stores_released": {
@@ -627,7 +648,8 @@
       "Chaff is empty.",
       "No chaff left.",
       "We're out of chaff.",
-      "Chaff gone, no more tricks."
+      "Chaff gone, no more tricks.",
+      "No chaff radar can lock us now"
     ]
   },
   "flare_low": {
@@ -649,6 +671,41 @@
       "We're out of flares.",
       "Flares gone, no more heat decoys.",
       "We have no more IR defenses"
+    ]
+  },
+  "chatter_air": {
+    "enabled": true,
+    "lines": [
+      "Nice and quiet up here. I don't trust it.",
+      "Just checking you're still awake up there.",
+      "Smooth ride. Try not to ruin it.",
+      "I'd offer you a coffee, but there's no cup holder.",
+      "All quiet. That's usually when something breaks.",
+      "You know, I sit backwards in this thing. Just saying.",
+      "Good view from back here. Mostly of the tail.",
+      "Fuel's fine, engine's fine, you're fine. Suspicious.",
+      "If we're lost, I vote we blame the navigation.",
+      "Reminder, I don't have an ejection handle. Be nice.",
+      "Still here if you need me. Mostly still here for the view.",
+      "I counted the rivets back here. Twice.",
+      "Cruising along. Textbook. Don't touch anything.",
+      "Is it just me, or is this the nicest flying we've done today?"
+    ]
+  },
+  "chatter_ground": {
+    "enabled": true,
+    "lines": [
+      "Engine's running. So far so good.",
+      "Whenever you're ready. No rush. Well, a little rush.",
+      "Ramp's looking busy. Or not. I can't tell from back here.",
+      "Checklist done? Say yes, I'll believe you.",
+      "I'm strapped in. Are you?",
+      "Fuel looks fine. I checked. Twice.",
+      "Just sitting here with the engine on, burning your fuel.",
+      "Take your time. I'm not the one paying for the gas.",
+      "Ready when you are, skipper.",
+      "Quiet on the ramp. Enjoy it.",
+      "Wit"
     ]
   }
 }

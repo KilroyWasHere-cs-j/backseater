@@ -27,15 +27,16 @@ fn on_final(t: &Telemetry) -> bool {
 // ---- Radio altitude calls ----------------------------------------------------
 
 /// Height (ft) and callout, highest first.
-const CALL_HEIGHTS: [(f64, &str); 5] = [
+const CALL_HEIGHTS: [(f64, &str); 6] = [
     (500.0, "alt_500"),
+    (250.0, "alt_250"),
     (100.0, "alt_100"),
     (50.0, "alt_50"),
     (30.0, "alt_30"),
     (10.0, "alt_10"),
 ];
 
-/// "Five hundred", "one hundred", "fifty", "thirty", "ten" on final, called once each
+/// "Five hundred", "two fifty", "one hundred", "fifty", "thirty", "ten" on final, called once each
 /// as the height above ground passes through.
 pub struct AltitudeCallouts {
     prev_agl_ft: Option<f64>,
@@ -339,7 +340,7 @@ mod tests {
         for agl in [800.0, 600.0, 480.0, 300.0, 120.0, 95.0, 60.0, 45.0, 28.0, 14.0, 8.0, 3.0] {
             said.extend(ids(&c.update(&final_approach(agl), now)));
         }
-        assert_eq!(said, ["alt_500", "alt_100", "alt_50", "alt_30", "alt_10"]);
+        assert_eq!(said, ["alt_500", "alt_250", "alt_100", "alt_50", "alt_30", "alt_10"]);
     }
 
     #[test]
