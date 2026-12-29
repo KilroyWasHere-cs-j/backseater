@@ -101,4 +101,4 @@ edit `lines.json`:
 cargo test
 ```
 
-This is a hobby project and is not affiliated with Eagle Dynamics.
+Released under the [MIT License](LICENSE). This is a hobby project and is not affiliated with Eagle Dynamics.
