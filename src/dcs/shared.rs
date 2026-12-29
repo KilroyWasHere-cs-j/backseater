@@ -1,0 +1,86 @@
+//! State shared between the monitor thread (which watches DCS and speaks) and the window.
+
+use std::collections::VecDeque;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, MutexGuard};
+use std::time::Instant;
+
+use crate::ai::lines::{self, Lines};
+use crate::dcs::telemetry::Telemetry;
+
+/// How many callouts the log remembers.
+pub const LOG_LIMIT: usize = 200;
+
+pub struct LogEntry {
+    pub at: Instant,
+    pub id: String,
+    pub text: String,
+    pub urgent: bool,
+    /// Shown in the log but not spoken, because the backseater was muted.
+    pub muted: bool,
+}
+
+#[derive(Default)]
+pub struct Status {
+    /// Telemetry has arrived from DCS recently.
+    pub connected: bool,
+    /// The latest telemetry snapshot (default values until the first packet).
+    pub telemetry: Telemetry,
+    pub log: VecDeque<LogEntry>,
+    /// Something went wrong starting up, shown in the window.
+    pub error: Option<String>,
+}
+
+pub struct Shared {
+    pub lines: Mutex<Lines>,
+    pub status: Mutex<Status>,
+    /// When set, callouts are logged but not spoken.
+    pub muted: AtomicBool,
+}
+
+impl Shared {
+    pub fn new() -> Self {
+        Self {
+            lines: Mutex::new(Lines::load(&lines::default_path())),
+            status: Mutex::new(Status::default()),
+            muted: AtomicBool::new(false),
+        }
+    }
+
+    pub fn lines(&self) -> MutexGuard<'_, Lines> {
+        self.lines.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn status(&self) -> MutexGuard<'_, Status> {
+        self.status.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn push_log(&self, entry: LogEntry) {
+        let mut s = self.status();
+        s.log.push_back(entry);
+        while s.log.len() > LOG_LIMIT {
+            s.log.pop_front();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(n: usize) -> LogEntry {
+        LogEntry { at: Instant::now(), id: "x".into(), text: n.to_string(), urgent: false, muted: false }
+    }
+
+    #[test]
+    fn log_keeps_only_the_most_recent_entries() {
+        let shared = Shared::new();
+        for n in 0..LOG_LIMIT + 25 {
+            shared.push_log(entry(n));
+        }
+        let s = shared.status();
+        assert_eq!(s.log.len(), LOG_LIMIT);
+        assert_eq!(s.log.front().unwrap().text, "25");
+        assert_eq!(s.log.back().unwrap().text, (LOG_LIMIT + 24).to_string());
+    }
+}

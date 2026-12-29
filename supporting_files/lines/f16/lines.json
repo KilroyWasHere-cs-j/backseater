@@ -50,7 +50,7 @@
     ]
   },
   "high_aoa": {
-    "enabled": true,
+    "enabled": false,
     "lines": [
       "Angle of attack.",
       "Watch your angle of attack.",
@@ -681,15 +681,22 @@
       "Smooth ride. Try not to ruin it.",
       "I'd offer you a coffee, but there's no cup holder.",
       "All quiet. That's usually when something breaks.",
-      "You know, I sit backwards in this thing. Just saying.",
+      "I'm watching you,",
       "Good view from back here. Mostly of the tail.",
       "Fuel's fine, engine's fine, you're fine. Suspicious.",
       "If we're lost, I vote we blame the navigation.",
-      "Reminder, I don't have an ejection handle. Be nice.",
+      "I could eject at any point",
       "Still here if you need me. Mostly still here for the view.",
       "I counted the rivets back here. Twice.",
       "Cruising along. Textbook. Don't touch anything.",
-      "Is it just me, or is this the nicest flying we've done today?"
+      "Is it just me, or is this the nicest flying we've done today?",
+      "Ah shit, I dropped my food",
+      "I have to pee",
+      "I peeed",
+      "Boop boop beep beep",
+      "Oh shit!!",
+      "I'm gonna sleep. Wake me if we are about to die, yah?",
+      "This, this is why I fly"
     ]
   },
   "chatter_ground": {
@@ -699,13 +706,18 @@
       "Whenever you're ready. No rush. Well, a little rush.",
       "Ramp's looking busy. Or not. I can't tell from back here.",
       "Checklist done? Say yes, I'll believe you.",
-      "I'm strapped in. Are you?",
+      "I'm strapped. Are you?",
       "Fuel looks fine. I checked. Twice.",
       "Just sitting here with the engine on, burning your fuel.",
       "Take your time. I'm not the one paying for the gas.",
       "Ready when you are, skipper.",
       "Quiet on the ramp. Enjoy it.",
-      "Wit"
+      "With my visor down they can see me.",
+      "I gotta pee",
+      "I have a ham sandswich you want a bite",
+      "Can you open the cannopy, I'm sweating.",
+      "I'm set back here",
+      "Do you think she likes me?"
     ]
   }
 }

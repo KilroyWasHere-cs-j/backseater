@@ -1,0 +1,723 @@
+{
+  "motion_start": {
+    "enabled": true,
+    "lines": [
+      "Let's do this. Try not to get us killed.",
+      "We're rolling. Please be gentle with the jet.",
+      "And we're moving. No pressure, but I'm sitting right behind you.",
+      "Here we go. I've got your six, mostly.",
+      "Rolling out. Try to find the runway this time."
+    ]
+  },
+  "sink_rate": {
+    "enabled": true,
+    "lines": [
+      "Sink rate.",
+      "You're sinking. Sink rate.",
+      "Sink rate, you're coming down fast. Too Gd damn fast!!",
+      "Watch your sink rate.",
+      "Descent rate is high. Sink rate."
+    ]
+  },
+  "pull_up": {
+    "enabled": true,
+    "lines": [
+      "Pull up! Pull up!",
+      "Pull up now! Pull up!",
+      "Ground! Pull up, pull up!",
+      "Pull up! You're about to meet the terrain!",
+      "Pull up! Pull up! Now!"
+    ]
+  },
+  "gear": {
+    "enabled": true,
+    "lines": [
+      "Gear! Check gear.",
+      "Gear! Gear is not down.",
+      "Check gear! You're low and slow with no gear.",
+      "Gear, gear! Put the gear down.",
+      "Hey, gear. We would like it down."
+    ]
+  },
+  "over_g": {
+    "enabled": true,
+    "lines": [
+      "Easy on the G.",
+      "Easy, you're pulling too many G.",
+      "G limit, ease it off.",
+      "Watch the G, you'll bend the jet.",
+      "I'm in the tunnel ease off the G's damn it."
+    ]
+  },
+  "high_aoa": {
+    "enabled": false,
+    "lines": [
+      "Angle of attack.",
+      "Watch your angle of attack.",
+      "Angle of attack is high.",
+      "You're getting high on alpha. Angle of attack.",
+      "Angle of attack, ease it off."
+    ]
+  },
+  "bingo_fuel": {
+    "enabled": true,
+    "lines": [
+      "Bingo fuel.",
+      "Bingo. Time to think about going home.",
+      "We're at bingo fuel.",
+      "Bingo fuel. The tanks are not bottomless.",
+      "Fuel is at bingo. Let's head home."
+    ]
+  },
+  "lamp_eng_fire": {
+    "enabled": true,
+    "lines": [
+      "Engine fire light.",
+      "The engine fire light is on.",
+      "We have an engine fire light.",
+      "Engine fire light is lit.",
+      "Engine fire light, check it now.",
+      "Shit we engine fire light."
+    ]
+  },
+  "lamp_engine": {
+    "enabled": true,
+    "lines": [
+      "Engine light.",
+      "The engine light is on.",
+      "We have an engine light.",
+      "Engine light is lit.",
+      "Engine light, check your engine."
+    ]
+  },
+  "lamp_hyd_oil_press": {
+    "enabled": true,
+    "lines": [
+      "Hydraulic oil pressure light.",
+      "The hydraulic oil pressure light is on.",
+      "We have a hydraulic oil pressure light.",
+      "Hydraulic oil pressure light is lit.",
+      "Hydraulic oil pressure light, check your pressures."
+    ]
+  },
+  "lamp_flcs": {
+    "enabled": true,
+    "lines": [
+      "F L C S light.",
+      "The F L C S light is on.",
+      "We have an F L C S light.",
+      "F L C S light is lit.",
+      "F L C S light, flight controls need a look."
+    ]
+  },
+  "lamp_dbu_on": {
+    "enabled": true,
+    "lines": [
+      "D B U on light.",
+      "The D B U on light is on.",
+      "We have a D B U on light.",
+      "D B U on light is lit.",
+      "D B U on light, we're on digital backup."
+    ]
+  },
+  "lamp_to_ldg_config": {
+    "enabled": true,
+    "lines": [
+      "Takeoff landing config light.",
+      "The takeoff landing config light is on.",
+      "We have a takeoff landing config light.",
+      "Takeoff landing config light is lit.",
+      "Takeoff landing config light, check gear and flaps."
+    ]
+  },
+  "lamp_canopy": {
+    "enabled": true,
+    "lines": [
+      "Canopy light.",
+      "The canopy light is on.",
+      "We have a canopy light.",
+      "Canopy light is lit.",
+      "Canopy light, check your canopy."
+    ]
+  },
+  "lamp_oxy_low": {
+    "enabled": true,
+    "lines": [
+      "Oxygen low light.",
+      "The oxygen low light is on.",
+      "We have an oxygen low light.",
+      "Oxygen low light is lit.",
+      "Oxygen low light, check your oxygen."
+    ]
+  },
+  "lamp_flcs_fault": {
+    "enabled": true,
+    "lines": [
+      "F L C S fault light.",
+      "The F L C S fault light is on.",
+      "We have an F L C S fault light.",
+      "F L C S fault light is lit.",
+      "Check the F L C S fault light."
+    ]
+  },
+  "lamp_engine_fault": {
+    "enabled": true,
+    "lines": [
+      "Engine fault light.",
+      "The engine fault light is on.",
+      "We have an engine fault light.",
+      "Engine fault light is lit.",
+      "Check the engine fault light."
+    ]
+  },
+  "lamp_avionics_fault": {
+    "enabled": true,
+    "lines": [
+      "Avionics fault light.",
+      "The avionics fault light is on.",
+      "We have an avionics fault light.",
+      "Avionics fault light is lit.",
+      "Check the avionics fault light."
+    ]
+  },
+  "lamp_seat_not_armed": {
+    "enabled": true,
+    "lines": [
+      "Seat not armed light.",
+      "The seat not armed light is on.",
+      "We have a seat not armed light.",
+      "Seat not armed light is lit.",
+      "Check the seat not armed light."
+    ]
+  },
+  "lamp_elec_sys": {
+    "enabled": true,
+    "lines": [
+      "Electrical system light.",
+      "The electrical system light is on.",
+      "We have an electrical system light.",
+      "Electrical system light is lit.",
+      "Check the electrical system light."
+    ]
+  },
+  "lamp_sec": {
+    "enabled": true,
+    "lines": [
+      "S E C light.",
+      "The S E C light is on.",
+      "We have an S E C light.",
+      "S E C light is lit.",
+      "Check the S E C light."
+    ]
+  },
+  "lamp_equip_hot": {
+    "enabled": true,
+    "lines": [
+      "Equipment hot light.",
+      "The equipment hot light is on.",
+      "We have an equipment hot light.",
+      "Equipment hot light is lit.",
+      "Check the equipment hot light.",
+      "Avionics are hot. Give it a bit it should cool."
+    ]
+  },
+  "lamp_nws_fail": {
+    "enabled": true,
+    "lines": [
+      "N W S fail light.",
+      "The N W S fail light is on.",
+      "We have an N W S fail light.",
+      "Nose Steering is out.",
+      "Check the N W S fail light.",
+      "When we are on the ground we are gonna need a tow. Nose Wheel Steering is out."
+    ]
+  },
+  "lamp_probe_heat": {
+    "enabled": true,
+    "lines": [
+      "Probe heat light.",
+      "The probe heat light is on.",
+      "We have a probe heat light.",
+      "Probe heat light is lit.",
+      "Check the probe heat light."
+    ]
+  },
+  "lamp_fuel_oil_hot": {
+    "enabled": true,
+    "lines": [
+      "Fuel oil hot light.",
+      "The fuel oil hot light is on.",
+      "We have a fuel oil hot light.",
+      "Fuel oil hot light is lit.",
+      "Check the fuel oil hot light."
+    ]
+  },
+  "lamp_radar_alt": {
+    "enabled": true,
+    "lines": [
+      "Radar altimeter light.",
+      "The radar altimeter light is on.",
+      "We have a radar altimeter light.",
+      "Radar altimeter light is lit.",
+      "Check the radar altimeter light."
+    ]
+  },
+  "lamp_anti_skid": {
+    "enabled": true,
+    "lines": [
+      "Anti skid light.",
+      "The anti skid light is on.",
+      "We have an anti skid light.",
+      "Anti skid is off.",
+      "Check the anti skid light."
+    ]
+  },
+  "lamp_cadc": {
+    "enabled": true,
+    "lines": [
+      "C A D C light.",
+      "The C A D C light is on.",
+      "We have a C A D C light.",
+      "C A D C light is lit.",
+      "Check the C A D C light."
+    ]
+  },
+  "lamp_inlet_icing": {
+    "enabled": true,
+    "lines": [
+      "Inlet icing light.",
+      "The inlet icing light is on.",
+      "We have an inlet icing light.",
+      "Inlet icing light is lit.",
+      "Check the inlet icing light."
+    ]
+  },
+  "lamp_iff": {
+    "enabled": true,
+    "lines": [
+      "I F F light.",
+      "The I F F light is on.",
+      "We have an I F F light.",
+      "I F F light is lit.",
+      "Ah shit seems like I F F is down."
+    ]
+  },
+  "lamp_hook": {
+    "enabled": true,
+    "lines": [
+      "Hook light.",
+      "The hook light is on.",
+      "Hook is down we need the crew cheif to fix that.",
+      "Hook light is lit. I'll brace for a hard landing.",
+      "We got a hooker."
+    ]
+  },
+  "lamp_stores_config": {
+    "enabled": true,
+    "lines": [
+      "Stores config light.",
+      "The stores config light is on.",
+      "Stores config needs to be flipped.",
+      "Stores config light is lit.",
+      "Check the stores config light."
+    ]
+  },
+  "lamp_overheat": {
+    "enabled": true,
+    "lines": [
+      "Overheat light.",
+      "The overheat light is on.",
+      "We have an overheat light.",
+      "Overheat light is lit.",
+      "Check the overheat light."
+    ]
+  },
+  "lamp_nuclear": {
+    "enabled": true,
+    "lines": [
+      "Nuclear light.",
+      "The nuclear light is on.",
+      "We have a nuclear light.",
+      "Nuclear light is lit.",
+      "Check the nuclear light.",
+      "Wait this is simulated"
+    ]
+  },
+  "lamp_obogs": {
+    "enabled": true,
+    "lines": [
+      "Obogs light.",
+      "The obogs light is on.",
+      "We have an obogs light.",
+      "Obogs light is lit.",
+      "Check the obogs light.",
+      "Get us lower, obogs is out.",
+      "obogs obogs"
+    ]
+  },
+  "lamp_atf_not_engaged": {
+    "enabled": true,
+    "lines": [
+      "A T F not engaged light.",
+      "The A T F not engaged light is on.",
+      "We have an A T F not engaged light.",
+      "A T F not engaged light is lit.",
+      "Check the A T F not engaged light."
+    ]
+  },
+  "lamp_cabin_press": {
+    "enabled": true,
+    "lines": [
+      "Cabin pressure light.",
+      "The cabin pressure light is on.",
+      "We have a cabin pressure light.",
+      "Cabin pressure light is lit.",
+      "Check the cabin pressure light.",
+      "I think we have a leak"
+    ]
+  },
+  "lamp_fwd_fuel_low": {
+    "enabled": true,
+    "lines": [
+      "Forward fuel low light.",
+      "The forward fuel low light is on.",
+      "We have a forward fuel low light.",
+      "Forward fuel low light is lit.",
+      "Check the forward fuel low light.",
+      "Fuel is outta balance"
+    ]
+  },
+  "lamp_aft_fuel_low": {
+    "enabled": true,
+    "lines": [
+      "Aft fuel low light.",
+      "The aft fuel low light is on.",
+      "We have an aft fuel low light.",
+      "Aft fuel low light is lit.",
+      "Check the aft fuel low light.",
+      "We either need to land or go to the gas station in the sky"
+    ]
+  },
+  "alt_500": {
+    "enabled": true,
+    "lines": [
+      "Five hundred.",
+      "Five hundred feet.",
+      "Five zero zero",
+      "Five hundred above."
+    ]
+  },
+  "alt_250": {
+    "enabled": true,
+    "lines": [
+      "Two fifty.",
+      "Two fifty feet.",
+      "Two hundred fifty.",
+      "Two fifty, looking good."
+    ]
+  },
+  "alt_100": {
+    "enabled": true,
+    "lines": [
+      "One hundred.",
+      "One hundred feet.",
+      "One hundred, nearly there.",
+      "One hundred above.",
+      "One hundred, one hundred one, one hundred two, ah I won't, but I could, just remember that"
+    ]
+  },
+  "alt_50": {
+    "enabled": true,
+    "lines": [
+      "Fifty.",
+      "Fifty feet.",
+      "Fifty, get ready to flare.",
+      "Standby the flare"
+    ]
+  },
+  "alt_30": {
+    "enabled": true,
+    "lines": [
+      "Thirty.",
+      "Thirty feet.",
+      "Thirty, here it comes.",
+      "Check the chute. . Unless your too cool for that."
+    ]
+  },
+  "alt_10": {
+    "enabled": true,
+    "lines": [
+      "Ten.",
+      "Ten feet.",
+      "Ten, hold it off.",
+      "Ten, ease it down.",
+      "Retard, retard"
+    ]
+  },
+  "approach_fast": {
+    "enabled": true,
+    "lines": [
+      "Fast.",
+      "You're fast.",
+      "Fast, bring the speed back.",
+      "A little fast on final.",
+      "Fast, watch your speed."
+    ]
+  },
+  "approach_slow": {
+    "enabled": true,
+    "lines": [
+      "Slow.",
+      "You're slow.",
+      "Slow, add some power.",
+      "Getting slow on final.",
+      "Slow, watch your angle of attack.",
+      "Ahhhhhhhhhhhhhhhh we aren't gonna make it!! Ahhhhhh"
+    ]
+  },
+  "speedbrake": {
+    "enabled": true,
+    "lines": [
+      "Speed brake.",
+      "Speed brake is still out.",
+      "Close the speed brake.",
+      "Your speed brake is out on final.",
+      "Speed brake, retract it."
+    ]
+  },
+  "overspeed": {
+    "enabled": true,
+    "lines": [
+      "Overspeed!",
+      "Overspeed, slow down.",
+      "You're overspeeding. Pull the power back.",
+      "Overspeed, you'll break something.",
+      "Overspeed! Throttle back.",
+      "Speed demon",
+      "Fast man, fast!!",
+      "Booming and zooming"
+    ]
+  },
+  "gear_speed": {
+    "enabled": true,
+    "lines": [
+      "Gear speed!",
+      "Gear speed, you're too fast for the gear.",
+      "Slow down, gear speed.",
+      "Gear is out and you're too fast.",
+      "Gear speed! Three hundred knots is the limit."
+    ]
+  },
+  "bank_angle": {
+    "enabled": true,
+    "lines": [
+      "Bank angle!",
+      "Bank angle, level the wings.",
+      "Too much bank down low. Bank angle!",
+      "Bank angle, you're steep and sinking.",
+      "Watch your bank!"
+    ]
+  },
+  "flameout": {
+    "enabled": true,
+    "lines": [
+      "Flameout!",
+      "Flameout, the engine quit.",
+      "Engine flameout! Go for a relight.",
+      "We lost the engine! Flameout!",
+      "Flameout! Check the engine."
+    ]
+  },
+  "bingo_10min": {
+    "enabled": true,
+    "lines": [
+      "Ten minutes to bingo.",
+      "Ten minutes until bingo fuel.",
+      "About ten minutes to bingo.",
+      "Ten minutes of gas before bingo.",
+      "Heads up, ten minutes to bingo."
+    ]
+  },
+  "bingo_5min": {
+    "enabled": true,
+    "lines": [
+      "Five minutes to bingo.",
+      "Five minutes until bingo fuel.",
+      "About five minutes to bingo.",
+      "Five minutes of gas before bingo.",
+      "Start thinking about home, five minutes to bingo."
+    ]
+  },
+  "guns": {
+    "enabled": true,
+    "lines": [
+      "Guns.",
+      "Guns, guns.",
+      "Guns firing.",
+      "Rounds going out.",
+      "Guns! Give them a taste."
+    ]
+  },
+  "guns_empty": {
+    "enabled": true,
+    "lines": [
+      "Guns empty.",
+      "Out of rounds. Guns empty.",
+      "That's all the gun. Guns empty.",
+      "Guns are dry.",
+      "No more rounds. Guns empty."
+    ]
+  },
+  "weapon_released": {
+    "enabled": true,
+    "lines": [
+      "Weapon away.",
+      "Weapon released.",
+      "It's off the rail. Weapon away.",
+      "Weapon away, good luck little buddy.",
+      "Weapon released, watch it.",
+      "Warhead towards forhead",
+      "Get fucked!!",
+      "Death from above",
+      "Jiggle goes the jet",
+      "Freedom dispensed"
+    ]
+  },
+  "stores_released": {
+    "enabled": true,
+    "lines": [
+      "Stores jettisoned.",
+      "Stores released.",
+      "Stores are gone.",
+      "We just dropped stores.",
+      "Stores jettisoned, donik"
+    ]
+  },
+  "winchester": {
+    "enabled": true,
+    "lines": [
+      "Winchester.",
+      "Winchester, no more weapons.",
+      "We're out of ordnance. Winchester.",
+      "Winchester, that was the last one.",
+      "Winchester, nothing left to shoot."
+    ]
+  },
+  "rwr_lock": {
+    "enabled": true,
+    "lines": [
+      "Spike!",
+      "Spike, something has a lock on us.",
+      "We're locked.",
+      "Radar lock, we're being tracked.",
+      "Spike, someone is tracking us.",
+      "Well they know we are here."
+    ]
+  },
+  "rwr_missile": {
+    "enabled": true,
+    "lines": [
+      "Missile launch!",
+      "Missile launch, break!",
+      "Missile in the air! Defend!",
+      "Missile launch, they shot at us!",
+      "Notch notch",
+      "Go defensive!!",
+      "Missile is inbound!",
+      "Ah. Shit R W R is screaming!!",
+      "Do some of that pilot shit!!",
+      "Get that thing off of us!!",
+      "Well ah hell I guess this is how I die.",
+      "I got a bad feeling about this!!"
+    ]
+  },
+  "chaff_low": {
+    "enabled": true,
+    "lines": [
+      "Low chaff.",
+      "Chaff is getting low.",
+      "We're low on chaff.",
+      "Chaff low, make it count.",
+      "Not much chaff left."
+    ]
+  },
+  "chaff_out": {
+    "enabled": true,
+    "lines": [
+      "Out of chaff.",
+      "Chaff is empty.",
+      "No chaff left.",
+      "We're out of chaff.",
+      "Chaff gone, no more tricks.",
+      "No chaff radar can lock us now"
+    ]
+  },
+  "flare_low": {
+    "enabled": true,
+    "lines": [
+      "Low flares.",
+      "Flares are getting low.",
+      "We're low on flares.",
+      "Flares low, use them wisely.",
+      "Not many flares left."
+    ]
+  },
+  "flare_out": {
+    "enabled": true,
+    "lines": [
+      "Out of flares.",
+      "Flares are empty.",
+      "No flares left.",
+      "We're out of flares.",
+      "Flares gone, no more heat decoys.",
+      "We have no more IR defenses"
+    ]
+  },
+  "chatter_air": {
+    "enabled": true,
+    "lines": [
+      "Nice and quiet up here. I don't trust it.",
+      "Just checking you're still awake up there.",
+      "Smooth ride. Try not to ruin it.",
+      "I'd offer you a coffee, but there's no cup holder.",
+      "All quiet. That's usually when something breaks.",
+      "I'm watching you,",
+      "Good view from back here. Mostly of the tail.",
+      "Fuel's fine, engine's fine, you're fine. Suspicious.",
+      "If we're lost, I vote we blame the navigation.",
+      "I could eject at any point",
+      "Still here if you need me. Mostly still here for the view.",
+      "I counted the rivets back here. Twice.",
+      "Cruising along. Textbook. Don't touch anything.",
+      "Is it just me, or is this the nicest flying we've done today?",
+      "Ah shit, I dropped my food",
+      "I have to pee",
+      "I peeed",
+      "Boop boop beep beep",
+      "Oh shit!!",
+      "I'm gonna sleep. Wake me if we are about to die, yah?",
+      "This, this is why I fly"
+    ]
+  },
+  "chatter_ground": {
+    "enabled": true,
+    "lines": [
+      "Engine's running. So far so good.",
+      "Whenever you're ready. No rush. Well, a little rush.",
+      "Ramp's looking busy. Or not. I can't tell from back here.",
+      "Checklist done? Say yes, I'll believe you.",
+      "I'm strapped. Are you?",
+      "Fuel looks fine. I checked. Twice.",
+      "Just sitting here with the engine on, burning your fuel.",
+      "Take your time. I'm not the one paying for the gas.",
+      "Ready when you are, skipper.",
+      "Quiet on the ramp. Enjoy it.",
+      "With my visor down they can see me.",
+      "I gotta pee",
+      "I have a ham sandswich you want a bite",
+      "Can you open the cannopy, I'm sweating.",
+      "I'm set back here",
+      "Do you think she likes me?"
+    ]
+  }
+}

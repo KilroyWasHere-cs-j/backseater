@@ -1,25 +1,39 @@
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::ai::lines::{self, Lines};
 use crate::ai::tts::{Speaker, TtsConfig};
 use crate::dcs::chatter::Chatter;
 use crate::dcs::checks::{Check, default_checks};
+use crate::dcs::shared::{LogEntry, Shared};
 use crate::dcs::telemetry::{self, Telemetry};
 
-pub fn monitor() -> std::io::Result<()> {
+/// Watch DCS and speak callouts, forever. Meant to run on its own thread: the window
+/// reads what it publishes through `shared`.
+pub fn monitor(shared: Arc<Shared>) -> std::io::Result<()> {
     let watcher = telemetry::TelemetryWatcher::start(telemetry::DEFAULT_ADDR)?;
     let tele = watcher.handle();
     let mut checks = default_checks();
     let mut chatter = Chatter::new();
-    let mut lines = Lines::load(&lines::default_path());
-    let speaker = Speaker::new(TtsConfig::default()).unwrap();
+    let speaker = match Speaker::new(TtsConfig::default()) {
+        Ok(s) => s,
+        Err(e) => {
+            shared.status().error = Some(format!("text-to-speech failed to start: {e}"));
+            return Err(std::io::Error::other(e.to_string()));
+        }
+    };
     let mut last_lamps = String::new();
     let mut last_armament = String::new();
 
     loop {
         if tele.is_fresh(Duration::from_secs(2)) {
             let t = tele.get();
+            {
+                let mut s = shared.status();
+                s.connected = true;
+                s.telemetry = t.clone();
+            }
             // Show what the warning lamps are doing whenever they change.
             let lamps = t.lamp_status();
             if lamps != last_lamps {
@@ -32,46 +46,58 @@ pub fn monitor() -> std::io::Result<()> {
                 println!("[armament] {armament}");
                 last_armament = armament;
             }
-            let spoke = check_systems(&t, &speaker, &mut lines, &mut checks);
+            let spoke = check_systems(&t, &speaker, &shared, &mut checks);
             // Now and then, when it is calm, say something unprompted.
             if let Some(call) = chatter.update(&t, Instant::now(), spoke) {
-                say(call.id, false, &speaker, &mut lines);
+                say(call.id, false, &speaker, &shared);
             }
         } else {
-            println!("waiting for DCS...");
+            let mut s = shared.status();
+            if s.connected {
+                println!("waiting for DCS...");
+            }
+            s.connected = false;
         }
         thread::sleep(Duration::from_millis(500));
     }
 }
 
-/// Run every check against the latest telemetry. Each callout that is switched on in
-/// `lines.json` gets a random line, which is printed to the console and spoken.
+/// Run every check against the latest telemetry. Each callout that is switched on
+/// gets a random line, which is printed to the console, logged and spoken.
 /// Returns whether anything was said.
 pub fn check_systems(
     t: &Telemetry,
     speaker: &Speaker,
-    lines: &mut Lines,
+    shared: &Shared,
     checks: &mut [Box<dyn Check>],
 ) -> bool {
     let now = Instant::now();
     let mut spoke = false;
     for call in checks.iter_mut().flat_map(|c| c.update(t, now)) {
-        spoke |= say(call.id, call.urgent, speaker, lines);
+        spoke |= say(call.id, call.urgent, speaker, shared);
     }
     spoke
 }
 
-/// Print and speak a random line for `id`, unless it is switched off in `lines.json`.
-fn say(id: &str, urgent: bool, speaker: &Speaker, lines: &mut Lines) -> bool {
-    if !lines.is_enabled(id) {
-        return false;
+/// Print, log and speak a random line for `id`, unless the callout is switched off.
+/// While muted the line is still printed and logged, just not spoken.
+fn say(id: &str, urgent: bool, speaker: &Speaker, shared: &Shared) -> bool {
+    let line = {
+        let mut lines = shared.lines();
+        if !lines.is_enabled(id) {
+            return false;
+        }
+        lines.pick(id)
+    };
+    let muted = shared.muted.load(Ordering::Relaxed);
+    println!("[backseater] {line}{}", if muted { " (muted)" } else { "" });
+    shared.push_log(LogEntry { at: Instant::now(), id: id.to_owned(), text: line.clone(), urgent, muted });
+    if !muted {
+        if urgent {
+            speaker.say_now(&line);
+        } else {
+            speaker.say(&line);
+        }
     }
-    let line = lines.pick(id);
-    println!("[backseater] {line}");
-    if urgent {
-        speaker.say_now(&line);
-    } else {
-        speaker.say(&line);
-    }
-    true
+    !muted
 }

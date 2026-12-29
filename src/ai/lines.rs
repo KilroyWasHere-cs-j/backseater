@@ -193,6 +193,27 @@ impl Lines {
         !self.disabled.contains(id)
     }
 
+    /// Switch a callout on or off while running (not saved back to the file).
+    pub fn set_enabled(&mut self, id: &str, enabled: bool) {
+        if enabled {
+            self.disabled.remove(id);
+        } else {
+            self.disabled.insert(id.to_owned());
+        }
+    }
+
+    /// Every callout id, from the file and the built-in defaults, sorted.
+    pub fn ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = DEFAULTS.iter().map(|(id, _)| (*id).to_owned()).collect();
+        for id in self.table.keys() {
+            if !ids.contains(id) {
+                ids.push(id.clone());
+            }
+        }
+        ids.sort();
+        ids
+    }
+
     /// Pick a random line for `id`, never the one used last time (if there is a choice).
     pub fn pick(&mut self, id: &str) -> String {
         let count = self.table.get(id).map_or(0, |v| v.len());
@@ -223,6 +244,19 @@ fn default_line(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn callouts_can_be_toggled_at_runtime_and_ids_are_listed() {
+        let mut l = Lines::from_json(r#"{"x":{"enabled":false,"lines":["a"]},"gear":["g"]}"#).unwrap();
+        assert!(!l.is_enabled("x"));
+        l.set_enabled("x", true);
+        assert!(l.is_enabled("x"));
+        l.set_enabled("gear", false);
+        assert!(!l.is_enabled("gear"));
+        let ids = l.ids();
+        assert!(ids.contains(&"x".to_owned()) && ids.contains(&"sink_rate".to_owned()));
+        assert!(ids.windows(2).all(|w| w[0] < w[1]), "sorted and without duplicates");
+    }
 
     #[test]
     fn picks_only_from_the_list_and_never_repeats_back_to_back() {
@@ -294,7 +328,6 @@ mod tests {
             serde_json::from_str(include_str!("../../supporting_files/lines/f16/lines.json")).unwrap();
         for (id, _) in DEFAULTS {
             let entry = entries.get(*id).unwrap_or_else(|| panic!("lines.json has no entry for {id}"));
-            assert!(entry.enabled(), "{id} should ship switched on");
             let Entry::Full { lines, .. } = entry else {
                 panic!("{id} should use the object form so it has a switch");
             };
