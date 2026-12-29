@@ -11,6 +11,7 @@
 //! if handle.is_fresh(Duration::from_secs(2)) { /* DCS is running */ }
 //! ```
 
+use std::collections::HashMap;
 use std::io;
 use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -52,23 +53,80 @@ pub struct Telemetry {
     pub gs_ms: f64,
     /// Speed along the nose (m/s): positive forward, negative backward (pushback).
     pub fwd_ms: f64,
-    /// F-16 telelight panel lamps. All off when the aircraft has no such panel.
-    pub telelights: TeleLights,
+    /// Speed brake position, 0.0 = retracted, 1.0 = fully out.
+    pub speedbrake: f64,
+    /// Gun rounds left. `None` when the aircraft doesn't report ordnance.
+    pub gun_rounds: Option<f64>,
+    /// Missiles and bombs left across all stations.
+    pub weapons: Option<f64>,
+    /// Other stores left (fuel tanks, pods).
+    pub stores: Option<f64>,
+    pub chaff: Option<f64>,
+    pub flare: Option<f64>,
+    /// Radar warning receiver contacts. `None` when the aircraft doesn't report it.
+    pub rwr: Option<Rwr>,
+    /// F-16 warning lamps (telelight and caution panels) by name, each ~1.0 when lit
+    /// and 0.0 when off. `None` when the exporter sent no panel data (not an F-16, or
+    /// the cockpit panel was unavailable).
+    pub lamps: Option<HashMap<String, f64>>,
 }
 
-/// F-16C telelight (eyebrow warning) panel. Each value is ~1.0 when the lamp is lit
-/// and 0.0 when off, straight from the cockpit argument.
-#[derive(Debug, Clone, Default, Deserialize)]
+/// Radar warning receiver summary: how many emitters are in each state.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(default)]
-pub struct TeleLights {
-    pub eng_fire: f64,
-    pub engine: f64,
-    pub hyd_oil_press: f64,
-    pub flcs: f64,
-    pub dbu_on: f64,
-    pub to_ldg_config: f64,
-    pub canopy: f64,
-    pub oxy_low: f64,
+pub struct Rwr {
+    /// Radars that are only scanning us.
+    pub scan: f64,
+    /// Radars tracking or locked on us.
+    pub lock: f64,
+    /// Radars guiding a missile at us.
+    pub missile: f64,
+}
+
+impl Telemetry {
+    /// Value of a lamp, or 0.0 if it is off or was not reported.
+    pub fn lamp(&self, name: &str) -> f64 {
+        self.lamps.as_ref().and_then(|l| l.get(name)).copied().unwrap_or(0.0)
+    }
+
+    /// One-line description of the warning lamps, for the console: which lamps read
+    /// non-zero (with their raw value), or why there is nothing to show.
+    pub fn lamp_status(&self) -> String {
+        let Some(lamps) = &self.lamps else {
+            return format!(
+                "no lamp data from DCS (aircraft: {})",
+                self.aircraft.as_deref().unwrap_or("unknown")
+            );
+        };
+        let mut on: Vec<_> = lamps.iter().filter(|(_, v)| **v > 0.01).collect();
+        on.sort_by(|a, b| a.0.cmp(b.0));
+        if on.is_empty() {
+            "all lamps off".to_owned()
+        } else {
+            on.iter().map(|(name, v)| format!("{name}={v:.2}")).collect::<Vec<_>>().join(" ")
+        }
+    }
+}
+
+impl Telemetry {
+    /// One-line description of ordnance, countermeasures and the RWR, for the console.
+    pub fn armament_status(&self) -> String {
+        fn show(v: Option<f64>) -> String {
+            v.map_or_else(|| "?".to_owned(), |v| format!("{v:.0}"))
+        }
+        let rwr = self
+            .rwr
+            .map_or_else(|| "?".to_owned(), |r| format!("{:.0}/{:.0}/{:.0}", r.scan, r.lock, r.missile));
+        format!(
+            "rounds={} weapons={} stores={} chaff={} flare={} rwr(scan/lock/missile)={}",
+            show(self.gun_rounds),
+            show(self.weapons),
+            show(self.stores),
+            show(self.chaff),
+            show(self.flare),
+            rwr
+        )
+    }
 }
 
 #[derive(Default)]
@@ -199,14 +257,46 @@ mod tests {
     }
 
     #[test]
-    fn parses_telelights_and_defaults_when_absent() {
-        let t: Telemetry =
-            serde_json::from_str(r#"{"telelights":{"eng_fire":1,"canopy":0,"extra":1}}"#).unwrap();
-        assert_eq!(t.telelights.eng_fire, 1.0);
-        assert_eq!(t.telelights.canopy, 0.0);
-        assert_eq!(t.telelights.flcs, 0.0); // missing lamp is off
+    fn parses_ordnance_countermeasures_and_rwr() {
+        let t: Telemetry = serde_json::from_str(
+            r#"{"gun_rounds":510,"weapons":4,"stores":1,"chaff":60,"flare":30,"speedbrake":0.5,
+                "rwr":{"scan":2,"lock":1,"missile":0}}"#,
+        )
+        .unwrap();
+        assert_eq!(t.gun_rounds, Some(510.0));
+        assert_eq!(t.weapons, Some(4.0));
+        assert_eq!(t.speedbrake, 0.5);
+        assert_eq!(t.rwr.unwrap().lock, 1.0);
+        assert_eq!(
+            t.armament_status(),
+            "rounds=510 weapons=4 stores=1 chaff=60 flare=30 rwr(scan/lock/missile)=2/1/0"
+        );
 
         let none: Telemetry = serde_json::from_str(r#"{"mach":0.5}"#).unwrap();
-        assert_eq!(none.telelights.eng_fire, 0.0);
+        assert!(none.gun_rounds.is_none() && none.rwr.is_none());
+        assert_eq!(
+            none.armament_status(),
+            "rounds=? weapons=? stores=? chaff=? flare=? rwr(scan/lock/missile)=?"
+        );
+    }
+
+    #[test]
+    fn parses_lamps_and_reports_status() {
+        let t: Telemetry = serde_json::from_str(
+            r#"{"lamps":{"eng_fire":1,"canopy":0,"stores_config":0.5,"extra":1}}"#,
+        )
+        .unwrap();
+        assert_eq!(t.lamp("eng_fire"), 1.0);
+        assert_eq!(t.lamp("canopy"), 0.0);
+        assert_eq!(t.lamp("flcs"), 0.0); // missing lamp is off
+        assert_eq!(t.lamp_status(), "eng_fire=1.00 extra=1.00 stores_config=0.50");
+
+        let none: Telemetry = serde_json::from_str(r#"{"mach":0.5,"aircraft":"Su-25T"}"#).unwrap();
+        assert!(none.lamps.is_none());
+        assert_eq!(none.lamp("eng_fire"), 0.0);
+        assert_eq!(none.lamp_status(), "no lamp data from DCS (aircraft: Su-25T)");
+
+        let off: Telemetry = serde_json::from_str(r#"{"lamps":{"engine":0}}"#).unwrap();
+        assert_eq!(off.lamp_status(), "all lamps off");
     }
 }

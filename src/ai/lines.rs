@@ -1,13 +1,54 @@
 //! The backseater's spoken lines.
 //!
-//! `supporting_files/lines/f16/lines.json` maps each callout id to a list of
-//! alternative lines, and one is picked at random each time so the backseater
-//! doesn't repeat itself. The same line is never picked twice in a row for an id.
-//! If the file is missing or broken, or an id has no lines, a built-in default is used.
+//! `supporting_files/lines/f16/lines.json` maps each callout id to its lines. An entry
+//! is either a plain list of alternative lines, or an object with a switch:
+//!
+//! ```json
+//! "guns": { "enabled": true, "lines": ["Guns.", "Guns, guns."] }
+//! ```
+//!
+//! Set `"enabled": false` to silence that callout without touching the code. One of
+//! the lines is picked at random each time so the backseater doesn't repeat itself,
+//! and the same line is never picked twice in a row for an id. If the file is missing
+//! or broken, or an id has no lines, a built-in default is used.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::Deserialize;
+
+/// One callout's entry in `lines.json`.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Entry {
+    Plain(Vec<String>),
+    Full {
+        #[serde(default = "enabled_by_default")]
+        enabled: bool,
+        #[serde(default)]
+        lines: Vec<String>,
+    },
+}
+
+fn enabled_by_default() -> bool {
+    true
+}
+
+impl Entry {
+    fn enabled(&self) -> bool {
+        match self {
+            Entry::Plain(_) => true,
+            Entry::Full { enabled, .. } => *enabled,
+        }
+    }
+
+    fn into_lines(self) -> Vec<String> {
+        match self {
+            Entry::Plain(lines) | Entry::Full { lines, .. } => lines,
+        }
+    }
+}
 
 /// Where the shipped lines live.
 pub fn default_path() -> PathBuf {
@@ -19,7 +60,7 @@ pub fn default_path() -> PathBuf {
 }
 
 /// Every callout id, with the line used when `lines.json` has nothing for it.
-pub const DEFAULTS: [(&str, &str); 15] = [
+pub const DEFAULTS: &[(&str, &str)] = &[
     ("motion_start", "Let's do this... try not to get us killed."),
     ("sink_rate", "Sink rate."),
     ("pull_up", "Pull up! Pull up!"),
@@ -35,6 +76,55 @@ pub const DEFAULTS: [(&str, &str); 15] = [
     ("lamp_to_ldg_config", "Takeoff landing config light."),
     ("lamp_canopy", "Canopy light."),
     ("lamp_oxy_low", "Oxygen low light."),
+    ("lamp_flcs_fault", "F L C S fault light."),
+    ("lamp_engine_fault", "Engine fault light."),
+    ("lamp_avionics_fault", "Avionics fault light."),
+    ("lamp_seat_not_armed", "Seat not armed light."),
+    ("lamp_elec_sys", "Electrical system light."),
+    ("lamp_sec", "S E C light."),
+    ("lamp_equip_hot", "Equipment hot light."),
+    ("lamp_nws_fail", "N W S fail light."),
+    ("lamp_probe_heat", "Probe heat light."),
+    ("lamp_fuel_oil_hot", "Fuel oil hot light."),
+    ("lamp_radar_alt", "Radar altimeter light."),
+    ("lamp_anti_skid", "Anti skid light."),
+    ("lamp_cadc", "C A D C light."),
+    ("lamp_inlet_icing", "Inlet icing light."),
+    ("lamp_iff", "I F F light."),
+    ("lamp_hook", "Hook light."),
+    ("lamp_stores_config", "Stores config light."),
+    ("lamp_overheat", "Overheat light."),
+    ("lamp_nuclear", "Nuclear light."),
+    ("lamp_obogs", "Obogs light."),
+    ("lamp_atf_not_engaged", "A T F not engaged light."),
+    ("lamp_cabin_press", "Cabin pressure light."),
+    ("lamp_fwd_fuel_low", "Forward fuel low light."),
+    ("lamp_aft_fuel_low", "Aft fuel low light."),
+    ("alt_500", "Five hundred."),
+    ("alt_100", "One hundred."),
+    ("alt_50", "Fifty."),
+    ("alt_30", "Thirty."),
+    ("alt_10", "Ten."),
+    ("approach_fast", "Fast."),
+    ("approach_slow", "Slow."),
+    ("speedbrake", "Speed brake."),
+    ("overspeed", "Overspeed."),
+    ("gear_speed", "Gear speed."),
+    ("bank_angle", "Bank angle."),
+    ("flameout", "Flameout."),
+    ("bingo_10min", "Ten minutes to bingo."),
+    ("bingo_5min", "Five minutes to bingo."),
+    ("guns", "Guns."),
+    ("guns_empty", "Guns empty."),
+    ("weapon_released", "Weapon away."),
+    ("stores_released", "Stores jettisoned."),
+    ("winchester", "Winchester."),
+    ("rwr_lock", "Spike."),
+    ("rwr_missile", "Missile launch."),
+    ("chaff_low", "Low chaff."),
+    ("chaff_out", "Out of chaff."),
+    ("flare_low", "Low flares."),
+    ("flare_out", "Out of flares."),
 ];
 
 #[cfg(test)]
@@ -44,6 +134,8 @@ pub fn is_known_id(id: &str) -> bool {
 
 pub struct Lines {
     table: HashMap<String, Vec<String>>,
+    /// Callouts switched off with `"enabled": false`.
+    disabled: HashSet<String>,
     /// Index of the line last used for each id.
     last: HashMap<String, usize>,
     rng: u64,
@@ -66,15 +158,17 @@ impl Lines {
     }
 
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
-        let table: HashMap<String, Vec<String>> = serde_json::from_str(json)?;
-        Ok(Self { table, ..Self::empty() })
+        let entries: HashMap<String, Entry> = serde_json::from_str(json)?;
+        let disabled = entries.iter().filter(|(_, e)| !e.enabled()).map(|(id, _)| id.clone()).collect();
+        let table = entries.into_iter().map(|(id, e)| (id, e.into_lines())).collect();
+        Ok(Self { table, disabled, ..Self::empty() })
     }
 
     fn empty() -> Self {
         let seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0x9E37_79B9_7F4A_7C15, |d| d.as_nanos() as u64);
-        Self { table: HashMap::new(), last: HashMap::new(), rng: seed | 1 }
+        Self { table: HashMap::new(), disabled: HashSet::new(), last: HashMap::new(), rng: seed | 1 }
     }
 
     #[cfg(test)]
@@ -89,6 +183,11 @@ impl Lines {
         self.rng ^= self.rng << 25;
         self.rng ^= self.rng >> 27;
         self.rng.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    /// False if this callout is switched off in `lines.json`.
+    pub fn is_enabled(&self, id: &str) -> bool {
+        !self.disabled.contains(id)
     }
 
     /// Pick a random line for `id`, never the one used last time (if there is a choice).
@@ -160,15 +259,46 @@ mod tests {
     }
 
     #[test]
+    fn callouts_can_be_switched_off_in_the_json() {
+        let mut l = Lines::from_json(
+            r#"{
+                "guns": { "enabled": false, "lines": ["Guns."] },
+                "sink_rate": { "enabled": true, "lines": ["Sink!"] },
+                "over_g": { "lines": ["Easy."] },
+                "gear": ["Gear!"]
+            }"#,
+        )
+        .unwrap();
+        assert!(!l.is_enabled("guns"));
+        assert!(l.is_enabled("sink_rate"));
+        assert!(l.is_enabled("over_g")); // "enabled" defaults to on
+        assert!(l.is_enabled("gear")); // a plain list is always on
+        assert!(l.is_enabled("not_mentioned"));
+        assert_eq!(l.pick("sink_rate"), "Sink!");
+        assert_eq!(l.pick("over_g"), "Easy.");
+        assert_eq!(l.pick("gear"), "Gear!");
+    }
+
+    #[test]
+    fn disabled_entry_without_lines_is_still_just_disabled() {
+        let l = Lines::from_json(r#"{"guns": {"enabled": false}}"#).unwrap();
+        assert!(!l.is_enabled("guns"));
+    }
+
+    #[test]
     fn shipped_file_covers_every_callout_and_has_no_typos() {
-        let table: HashMap<String, Vec<String>> =
+        let entries: HashMap<String, Entry> =
             serde_json::from_str(include_str!("../../supporting_files/lines/f16/lines.json")).unwrap();
         for (id, _) in DEFAULTS {
-            let lines = table.get(id).unwrap_or_else(|| panic!("lines.json has no entry for {id}"));
+            let entry = entries.get(*id).unwrap_or_else(|| panic!("lines.json has no entry for {id}"));
+            assert!(entry.enabled(), "{id} should ship switched on");
+            let Entry::Full { lines, .. } = entry else {
+                panic!("{id} should use the object form so it has a switch");
+            };
             assert!(lines.len() >= 3, "{id} should have a few alternatives");
             assert!(lines.iter().all(|l| !l.trim().is_empty()), "{id} has an empty line");
         }
-        for id in table.keys() {
+        for id in entries.keys() {
             assert!(is_known_id(id), "lines.json has unknown id {id}");
         }
     }

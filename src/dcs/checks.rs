@@ -6,18 +6,22 @@
 
 use std::time::{Duration, Instant};
 
-use crate::dcs::telemetry::{TeleLights, Telemetry};
+use crate::dcs::armament::{Countermeasures, Guns, Ordnance, RwrCheck};
+use crate::dcs::flight::{
+    AltitudeCallouts, ApproachSpeed, BankAngle, Flameout, FuelTime, Overspeed, SpeedbrakeOnFinal,
+};
+use crate::dcs::telemetry::Telemetry;
 
-const M_TO_FT: f64 = 3.28084;
+pub(super) const M_TO_FT: f64 = 3.28084;
 const MS_TO_FPM: f64 = 196.850; // m/s -> ft/min
-const KT_TO_MS: f64 = 0.514444;
+pub(super) const KT_TO_MS: f64 = 0.514444;
 
 /// Below this height above ground the aircraft is on the runway or in the flare.
 const MIN_AGL_FT: f64 = 15.0;
 /// Above this height above ground a high descent rate is normal.
 const MAX_SINK_AGL_FT: f64 = 2500.0;
 /// Only treat the aircraft as flying above this height, so taxiing never trips checks.
-const AIRBORNE_AGL_FT: f64 = 50.0;
+pub(super) const AIRBORNE_AGL_FT: f64 = 50.0;
 
 // ---- Common interface --------------------------------------------------------
 
@@ -55,22 +59,35 @@ pub fn default_checks() -> Vec<Box<dyn Check>> {
         Box::new(OverG::new()),
         Box::new(HighAoa::new()),
         Box::new(BingoFuel::new()),
-        Box::new(TelelightCheck::new()),
+        Box::new(LampCheck::new()),
+        // Landing, speed and attitude.
+        Box::new(AltitudeCallouts::new()),
+        Box::new(ApproachSpeed::new()),
+        Box::new(SpeedbrakeOnFinal::new()),
+        Box::new(Overspeed::new()),
+        Box::new(BankAngle::new()),
+        Box::new(Flameout::new()),
+        Box::new(FuelTime::new()),
+        // Weapons, countermeasures and threats.
+        Box::new(Guns::new()),
+        Box::new(Ordnance::new()),
+        Box::new(RwrCheck::new()),
+        Box::new(Countermeasures::new()),
     ]
 }
 
 /// Speaks while a condition holds, at most once per `interval`; resets when it clears.
-struct Repeater {
+pub(super) struct Repeater {
     interval: Duration,
     last: Option<Instant>,
 }
 
 impl Repeater {
-    fn new(interval: Duration) -> Self {
+    pub(super) fn new(interval: Duration) -> Self {
         Self { interval, last: None }
     }
 
-    fn tick(&mut self, active: bool, now: Instant) -> bool {
+    pub(super) fn tick(&mut self, active: bool, now: Instant) -> bool {
         if !active {
             self.last = None;
             return false;
@@ -83,7 +100,7 @@ impl Repeater {
     }
 }
 
-fn agl_ft(t: &Telemetry) -> f64 {
+pub(super) fn agl_ft(t: &Telemetry) -> f64 {
     t.alt_agl_m * M_TO_FT
 }
 
@@ -293,7 +310,7 @@ impl Check for HighAoa {
 // ---- Bingo fuel --------------------------------------------------------------
 
 /// Bingo fuel in kg (about 2000 lb). Re-arms once fuel is this much above bingo.
-const BINGO_KG: f64 = 900.0;
+pub(super) const BINGO_KG: f64 = 900.0;
 const BINGO_REARM_KG: f64 = 150.0;
 
 pub struct BingoFuel {
@@ -321,47 +338,84 @@ impl Check for BingoFuel {
     }
 }
 
-// ---- Telelight panel ---------------------------------------------------------
+// ---- Warning lamps (telelight and caution panels) ----------------------------
 
 /// A lamp counts as lit above this cockpit argument value.
 const LAMP_ON: f64 = 0.5;
 /// This many lamps lit at once is a lamp test or power-up, not real failures.
-const LAMP_TEST_COUNT: usize = 4;
+const LAMP_TEST_COUNT: usize = 6;
 /// A lamp must stay lit this long before we call it, to ignore flicker.
 const LAMP_DEBOUNCE: Duration = Duration::from_secs(1);
 /// A lit lamp is called out when it comes on, then again at this interval until it clears.
 const LAMP_REMIND: Duration = Duration::from_secs(45);
 
-/// One telelight: how to read it, what to say (just the light's name), and when it matters.
+/// One lamp: its name in the exported `lamps` map, what to say (just the light's name,
+/// looked up as `lamp_<name>` in lines.json), and when it matters.
 struct Lamp {
-    lit: fn(&TeleLights) -> f64,
+    name: &'static str,
     callout: Callout,
-    /// Many lamps are normally lit during start-up, so only call them in flight.
+    /// Some lamps are normally lit during start-up, so only call them in flight.
     airborne_only: bool,
 }
 
-const LAMPS: [Lamp; 8] = [
-    Lamp { lit: |l| l.eng_fire, callout: Callout::urgent("lamp_eng_fire"), airborne_only: false },
-    Lamp { lit: |l| l.engine, callout: Callout::urgent("lamp_engine"), airborne_only: true },
-    Lamp { lit: |l| l.hyd_oil_press, callout: Callout::urgent("lamp_hyd_oil_press"), airborne_only: true },
-    Lamp { lit: |l| l.flcs, callout: Callout::urgent("lamp_flcs"), airborne_only: true },
-    Lamp { lit: |l| l.dbu_on, callout: Callout::normal("lamp_dbu_on"), airborne_only: true },
-    Lamp { lit: |l| l.to_ldg_config, callout: Callout::normal("lamp_to_ldg_config"), airborne_only: true },
-    Lamp { lit: |l| l.canopy, callout: Callout::urgent("lamp_canopy"), airborne_only: true },
-    Lamp { lit: |l| l.oxy_low, callout: Callout::urgent("lamp_oxy_low"), airborne_only: true },
-];
+macro_rules! lamps {
+    ($($name:literal => $urgency:ident, $airborne_only:literal;)*) => {
+        &[$(Lamp {
+            name: $name,
+            callout: Callout::$urgency(concat!("lamp_", $name)),
+            airborne_only: $airborne_only,
+        }),*]
+    };
+}
+
+const LAMPS: &[Lamp] = lamps! {
+    // Telelight panel (eyebrow warning lights).
+    "eng_fire"        => urgent, false;
+    "engine"          => urgent, true;
+    "hyd_oil_press"   => urgent, true;
+    "flcs"            => urgent, true;
+    "dbu_on"          => normal, true;
+    "to_ldg_config"   => normal, true;
+    "canopy"          => urgent, true;
+    "oxy_low"         => urgent, true;
+    // Caution panel: called whenever lit, including on the ground (e.g. stores config).
+    "flcs_fault"      => normal, false;
+    "engine_fault"    => normal, false;
+    "avionics_fault"  => normal, false;
+    "seat_not_armed"  => normal, false;
+    "elec_sys"        => normal, false;
+    "sec"             => normal, false;
+    "equip_hot"       => normal, false;
+    "nws_fail"        => normal, false;
+    "probe_heat"      => normal, false;
+    "fuel_oil_hot"    => normal, false;
+    "radar_alt"       => normal, false;
+    "anti_skid"       => normal, false;
+    "cadc"            => normal, false;
+    "inlet_icing"     => normal, false;
+    "iff"             => normal, false;
+    "hook"            => normal, false;
+    "stores_config"   => normal, false;
+    "overheat"        => normal, false;
+    "nuclear"         => normal, false;
+    "obogs"           => normal, false;
+    "atf_not_engaged" => normal, false;
+    "cabin_press"     => normal, false;
+    "fwd_fuel_low"    => normal, false;
+    "aft_fuel_low"    => normal, false;
+};
 
 struct LampState {
     lit_since: Option<Instant>,
     repeater: Repeater,
 }
 
-/// Calls out F-16 telelight panel lamps (the eyebrow warning lights).
-pub struct TelelightCheck {
+/// Calls out any lit F-16 warning lamp by name.
+pub struct LampCheck {
     states: Vec<LampState>,
 }
 
-impl TelelightCheck {
+impl LampCheck {
     pub fn new() -> Self {
         let states = LAMPS
             .iter()
@@ -371,9 +425,9 @@ impl TelelightCheck {
     }
 }
 
-impl Check for TelelightCheck {
+impl Check for LampCheck {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
-        let lit: Vec<bool> = LAMPS.iter().map(|l| (l.lit)(&t.telelights) > LAMP_ON).collect();
+        let lit: Vec<bool> = LAMPS.iter().map(|l| t.lamp(l.name) > LAMP_ON).collect();
         let lamp_test = lit.iter().filter(|&&on| on).count() >= LAMP_TEST_COUNT;
         let airborne = agl_ft(t) > AIRBORNE_AGL_FT;
 
@@ -553,25 +607,35 @@ mod tests {
         assert!(m.update(&jolt, t0 + SECOND * 6 / 10).is_empty()); // new candidate, not yet held
     }
 
-    // telelights
+    // lamps
 
-    fn with_lamps(base: Telemetry, set: impl FnOnce(&mut TeleLights)) -> Telemetry {
+    fn with_lamps(base: Telemetry, lit: &[&str]) -> Telemetry {
         let mut t = base;
-        set(&mut t.telelights);
+        t.lamps = Some(lit.iter().map(|n| ((*n).to_owned(), 1.0)).collect());
         t
     }
 
-    #[test]
-    fn telelights_quiet_when_all_off() {
-        let mut c = TelelightCheck::new();
-        assert!(c.update(&flying(), Instant::now()).is_empty());
+    fn ids(v: &[Callout]) -> Vec<&'static str> {
+        v.iter().map(|c| c.id).collect()
+    }
+
+    fn ground() -> Telemetry {
+        Telemetry { alt_agl_m: 0.0, ..flying() }
     }
 
     #[test]
-    fn lamp_must_stay_lit_before_it_is_called() {
-        let mut c = TelelightCheck::new();
+    fn lamps_quiet_when_all_off_or_no_data() {
+        let mut c = LampCheck::new();
         let now = Instant::now();
-        let on = with_lamps(flying(), |l| l.hyd_oil_press = 1.0);
+        assert!(c.update(&flying(), now).is_empty()); // no lamp data at all
+        assert!(c.update(&with_lamps(flying(), &[]), now + 5 * SECOND).is_empty());
+    }
+
+    #[test]
+    fn lamp_must_stay_lit_before_it_is_called_then_reminds_every_45_seconds() {
+        let mut c = LampCheck::new();
+        let now = Instant::now();
+        let on = with_lamps(flying(), &["hyd_oil_press"]);
         assert!(c.update(&on, now).is_empty()); // just lit
         assert_eq!(c.update(&on, now + SECOND), [Callout::urgent("lamp_hyd_oil_press")]);
         assert!(c.update(&on, now + 30 * SECOND).is_empty()); // not yet time to remind
@@ -586,19 +650,28 @@ mod tests {
 
     #[test]
     fn flickering_lamp_is_ignored() {
-        let mut c = TelelightCheck::new();
+        let mut c = LampCheck::new();
         let now = Instant::now();
-        let on = with_lamps(flying(), |l| l.flcs = 1.0);
+        let on = with_lamps(flying(), &["flcs"]);
         assert!(c.update(&on, now).is_empty());
         assert!(c.update(&flying(), now + SECOND / 2).is_empty()); // off again
         assert!(c.update(&on, now + SECOND).is_empty()); // timer restarted
     }
 
     #[test]
-    fn engine_fire_is_called_on_the_ground_too() {
-        let mut c = TelelightCheck::new();
+    fn stores_config_caution_is_called_on_the_ground() {
+        let mut c = LampCheck::new();
         let now = Instant::now();
-        let fire = Telemetry { alt_agl_m: 0.0, ..with_lamps(flying(), |l| l.eng_fire = 1.0) };
+        let t = with_lamps(ground(), &["stores_config"]);
+        assert!(c.update(&t, now).is_empty());
+        assert_eq!(c.update(&t, now + SECOND), [Callout::normal("lamp_stores_config")]);
+    }
+
+    #[test]
+    fn engine_fire_is_called_on_the_ground_too() {
+        let mut c = LampCheck::new();
+        let now = Instant::now();
+        let fire = with_lamps(ground(), &["eng_fire"]);
         assert!(c.update(&fire, now).is_empty());
         assert_eq!(c.update(&fire, now + SECOND), [Callout::urgent("lamp_eng_fire")]);
         assert!(c.update(&fire, now + 6 * SECOND).is_empty());
@@ -606,42 +679,48 @@ mod tests {
     }
 
     #[test]
-    fn several_lit_lamps_are_each_named() {
-        let mut c = TelelightCheck::new();
+    fn telelights_other_than_fire_wait_until_airborne() {
+        let mut c = LampCheck::new();
         let now = Instant::now();
-        let t = with_lamps(flying(), |l| {
-            l.engine = 1.0;
-            l.canopy = 1.0;
-        });
-        c.update(&t, now);
-        let texts: Vec<_> = c.update(&t, now + SECOND).iter().map(|c| c.id).collect();
-        assert_eq!(texts, ["lamp_engine", "lamp_canopy"]);
-    }
-
-    #[test]
-    fn other_lamps_are_ignored_on_the_ground_until_airborne() {
-        let mut c = TelelightCheck::new();
-        let now = Instant::now();
-        let ground = Telemetry { alt_agl_m: 0.0, ..with_lamps(flying(), |l| l.canopy = 1.0) };
-        assert!(c.update(&ground, now).is_empty());
-        assert!(c.update(&ground, now + 5 * SECOND).is_empty());
+        let on_ground = with_lamps(ground(), &["canopy"]);
+        assert!(c.update(&on_ground, now).is_empty());
+        assert!(c.update(&on_ground, now + 5 * SECOND).is_empty());
         // Takes off with the canopy still unlocked.
-        let airborne = with_lamps(flying(), |l| l.canopy = 1.0);
+        let airborne = with_lamps(flying(), &["canopy"]);
         assert_eq!(c.update(&airborne, now + 6 * SECOND), [Callout::urgent("lamp_canopy")]);
     }
 
     #[test]
-    fn many_lamps_at_once_is_a_lamp_test() {
-        let mut c = TelelightCheck::new();
+    fn several_lit_lamps_are_each_named() {
+        let mut c = LampCheck::new();
         let now = Instant::now();
-        let test = with_lamps(flying(), |l| {
-            l.eng_fire = 1.0;
-            l.engine = 1.0;
-            l.flcs = 1.0;
-            l.canopy = 1.0;
-        });
+        let t = with_lamps(flying(), &["engine", "stores_config", "canopy"]);
+        c.update(&t, now);
+        assert_eq!(ids(&c.update(&t, now + SECOND)), ["lamp_engine", "lamp_canopy", "lamp_stores_config"]);
+    }
+
+    #[test]
+    fn many_lamps_at_once_is_a_lamp_test() {
+        let mut c = LampCheck::new();
+        let now = Instant::now();
+        let all = ["eng_fire", "engine", "flcs", "canopy", "stores_config", "hook", "iff"];
+        let test = with_lamps(flying(), &all);
         assert!(c.update(&test, now).is_empty());
         assert!(c.update(&test, now + 5 * SECOND).is_empty());
+        // Once the test ends, a single real lamp is called normally.
+        let one = with_lamps(flying(), &["hook"]);
+        assert!(c.update(&one, now + 6 * SECOND).is_empty());
+        assert_eq!(ids(&c.update(&one, now + 7 * SECOND)), ["lamp_hook"]);
+    }
+
+    #[test]
+    fn every_lamp_has_a_unique_name_and_lamp_prefixed_callout() {
+        let mut seen = std::collections::HashSet::new();
+        for l in LAMPS {
+            assert!(seen.insert(l.name), "duplicate lamp {}", l.name);
+            assert_eq!(l.callout.id, format!("lamp_{}", l.name));
+        }
+        assert_eq!(LAMPS.len(), 32);
     }
 
     // wiring
@@ -649,7 +728,16 @@ mod tests {
     #[test]
     fn every_callout_id_has_lines() {
         use crate::ai::lines::is_known_id;
-        let fixed = ["motion_start", "sink_rate", "pull_up", "gear", "over_g", "high_aoa", "bingo_fuel"];
+        let fixed = [
+            "motion_start", "sink_rate", "pull_up", "gear", "over_g", "high_aoa", "bingo_fuel",
+            // flight.rs
+            "alt_500", "alt_100", "alt_50", "alt_30", "alt_10", "approach_fast", "approach_slow",
+            "speedbrake", "overspeed", "gear_speed", "bank_angle", "flameout", "bingo_10min",
+            "bingo_5min",
+            // armament.rs
+            "guns", "guns_empty", "weapon_released", "stores_released", "winchester", "rwr_lock",
+            "rwr_missile", "chaff_low", "chaff_out", "flare_low", "flare_out",
+        ];
         for id in fixed.into_iter().chain(LAMPS.iter().map(|l| l.callout.id)) {
             assert!(is_known_id(id), "callout id {id} has no lines");
         }
