@@ -20,8 +20,23 @@ pub struct LogEntry {
     pub muted: bool,
 }
 
+/// What the voice-question feature is doing, shown in the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum VoiceState {
+    #[default]
+    Idle,
+    /// Reading the manuals for the current aircraft.
+    Indexing,
+    Listening,
+    Transcribing,
+    Thinking,
+}
+
 #[derive(Default)]
 pub struct Status {
+    pub voice: VoiceState,
+    /// Latest voice-question message (readiness or a problem), shown in the window.
+    pub voice_note: Option<String>,
     /// Telemetry has arrived from DCS recently.
     pub connected: bool,
     /// The latest telemetry snapshot (default values until the first packet).
@@ -36,6 +51,8 @@ pub struct Shared {
     pub status: Mutex<Status>,
     /// When set, callouts are logged but not spoken.
     pub muted: AtomicBool,
+    /// The window's talk button is being held (same as the push-to-talk key).
+    pub ptt_button: AtomicBool,
 }
 
 impl Shared {
@@ -44,7 +61,12 @@ impl Shared {
             lines: Mutex::new(Lines::load(&lines::default_path())),
             status: Mutex::new(Status::default()),
             muted: AtomicBool::new(false),
+            ptt_button: AtomicBool::new(false),
         }
+    }
+
+    pub fn set_voice(&self, state: VoiceState) {
+        self.status().voice = state;
     }
 
     pub fn lines(&self) -> MutexGuard<'_, Lines> {

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use eframe::egui::{self, Color32, RichText};
 
-use crate::dcs::shared::{LogEntry, Shared};
+use crate::dcs::shared::{LogEntry, Shared, VoiceState};
 use crate::dcs::telemetry::Telemetry;
 
 const M_TO_FT: f64 = 3.28084;
@@ -57,9 +57,16 @@ impl eframe::App for App {
         ui.ctx().request_repaint_after(Duration::from_millis(250));
 
         // Copy what we need so the lock is not held while drawing.
-        let (connected, error, t, log) = {
+        let (connected, error, t, log, voice, voice_note) = {
             let s = self.shared.status();
-            (s.connected, s.error.clone(), s.telemetry.clone(), s.log.iter().rev().map(snapshot).collect::<Vec<_>>())
+            (
+                s.connected,
+                s.error.clone(),
+                s.telemetry.clone(),
+                s.log.iter().rev().map(snapshot).collect::<Vec<_>>(),
+                s.voice,
+                s.voice_note.clone(),
+            )
         };
 
         egui::Panel::top("top").show(ui, |ui| {
@@ -94,6 +101,8 @@ impl eframe::App for App {
             readouts(ui, &t, connected);
             ui.add_space(8.0);
             ui.separator();
+            self.voice_row(ui, voice, &voice_note);
+            ui.separator();
             ui.label(RichText::new("What the backseater said").strong());
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 if log.is_empty() {
@@ -108,6 +117,28 @@ impl eframe::App for App {
 }
 
 impl App {
+    /// Ask-the-manual controls: a hold-to-talk button and what the feature is doing.
+    fn voice_row(&self, ui: &mut egui::Ui, voice: VoiceState, note: &Option<String>) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Ask the manual").strong());
+            let busy = voice != VoiceState::Idle && voice != VoiceState::Listening;
+            let label = if voice == VoiceState::Listening { "Listening…" } else { "Hold to talk" };
+            let button = ui.add_enabled(!busy, egui::Button::new(label));
+            self.shared.ptt_button.store(button.is_pointer_button_down_on(), Ordering::Relaxed);
+            let (colour, status) = match voice {
+                VoiceState::Idle => (GREY, "or hold Scroll Lock"),
+                VoiceState::Indexing => (AMBER, "reading the manual…"),
+                VoiceState::Listening => (RED, "go ahead"),
+                VoiceState::Transcribing => (AMBER, "transcribing…"),
+                VoiceState::Thinking => (AMBER, "looking it up…"),
+            };
+            ui.label(RichText::new(status).color(colour));
+        });
+        if let Some(n) = note {
+            ui.label(RichText::new(n).weak().small());
+        }
+    }
+
     fn callout_list(&mut self, ui: &mut egui::Ui) {
         ui.add_space(4.0);
         ui.label(RichText::new("Callouts").strong());

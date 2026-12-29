@@ -1,7 +1,12 @@
+mod actions;
+mod assistant;
+pub mod aircraft;
 mod armament;
+pub mod bios;
 mod chatter;
 mod checks;
 mod flight;
 pub mod shared;
 pub mod telemetry;
+mod traffic;
 pub mod trunk_wizard;

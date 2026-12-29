@@ -549,10 +549,10 @@
     ]
   },
   "guns": {
-    "enabled": true,
+    "enabled": false,
     "lines": [
       "Guns.",
-      "Guns, guns.",
+      "Guns, guns, guns",
       "Guns firing.",
       "Rounds going out.",
       "Guns! Give them a taste."
@@ -718,6 +718,22 @@
       "Can you open the cannopy, I'm sweating.",
       "I'm set back here",
       "Do you think she likes me?"
+    ]
+  },
+  "traffic": {
+    "enabled": true,
+    "lines": [
+      "Traffic.",
+      "Traffic nearby.",
+      "Aircraft nearby."
+    ]
+  },
+  "traffic_hostile": {
+    "enabled": true,
+    "lines": [
+      "Hostile traffic.",
+      "Hostile aircraft nearby.",
+      "Bandit nearby."
     ]
   }
 }

@@ -11,6 +11,7 @@ use crate::dcs::flight::{
     AltitudeCallouts, ApproachSpeed, BankAngle, Flameout, FuelTime, Overspeed, SpeedbrakeOnFinal,
 };
 use crate::dcs::telemetry::Telemetry;
+use crate::dcs::traffic::TrafficCheck;
 
 pub(super) const M_TO_FT: f64 = 3.28084;
 const MS_TO_FPM: f64 = 196.850; // m/s -> ft/min
@@ -27,21 +28,30 @@ pub(super) const AIRBORNE_AGL_FT: f64 = 50.0;
 
 /// Which callout to make, and whether it should cut off current speech.
 /// The wording is looked up by `id` in `lines.json` (see `ai::lines`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Callout {
     pub id: &'static str,
     pub urgent: bool,
+    /// Wording built at run time (e.g. traffic calls). When set it is spoken instead of
+    /// a line from `lines.json`; `id` still decides whether the callout is switched on.
+    pub text: Option<String>,
 }
 
 impl Callout {
     /// A normal callout, queued behind whatever is being said.
     pub const fn normal(id: &'static str) -> Self {
-        Self { id, urgent: false }
+        Self { id, urgent: false, text: None }
     }
 
     /// An urgent callout that interrupts current speech.
     pub const fn urgent(id: &'static str) -> Self {
-        Self { id, urgent: true }
+        Self { id, urgent: true, text: None }
+    }
+
+    /// Speak exactly `text` instead of a random line for this id.
+    pub fn with_text(mut self, text: String) -> Self {
+        self.text = Some(text);
+        self
     }
 }
 
@@ -73,6 +83,8 @@ pub fn default_checks() -> Vec<Box<dyn Check>> {
         Box::new(Ordnance::new()),
         Box::new(RwrCheck::new()),
         Box::new(Countermeasures::new()),
+        // Other aircraft nearby.
+        Box::new(TrafficCheck::new()),
     ]
 }
 
@@ -437,7 +449,7 @@ impl Check for LampCheck {
             let steady = state.lit_since.is_some_and(|s| now.duration_since(s) >= LAMP_DEBOUNCE);
             let active = steady && (airborne || !lamp.airborne_only);
             if state.repeater.tick(active, now) {
-                out.push(lamp.callout);
+                out.push(lamp.callout.clone());
             }
         }
         out

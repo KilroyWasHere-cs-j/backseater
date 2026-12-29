@@ -126,6 +126,10 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("chaff_out", "Out of chaff."),
     ("flare_low", "Low flares."),
     ("flare_out", "Out of flares."),
+    // Traffic callouts are built from the contact (type, BRA, side); these ids are the
+    // on/off switches and the fallback wording.
+    ("traffic", "Traffic."),
+    ("traffic_hostile", "Hostile traffic."),
     ("chatter_air", "Nice and quiet up here."),
     ("chatter_ground", "Engine is running. Ready when you are."),
 ];

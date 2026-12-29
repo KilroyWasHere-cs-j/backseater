@@ -88,6 +88,79 @@ local function ordnance()
     return { rounds = p.Cannon and p.Cannon.shells, weapons = weapons, stores = stores }
 end
 
+-- Nearby aircraft (nearest first), from the sim's ground truth. Rescanned about once a
+-- second because walking every world object is not cheap; the cached list rides along
+-- in every packet. Rust decides what is worth saying (range, visual limits, timing).
+-- `gs` is the contact's ground speed in m/s from model-time position changes, or -1
+-- until it has been seen twice, so the Rust side can ignore parked and taxiing aircraft.
+local CONTACT_RANGE_M = 46300 -- ~25 nm
+local CONTACT_MAX = 8
+local contacts_at, contacts_cache = 0, nil
+local prev_pos, prev_mt = {}, nil
+
+local function side_of(own, other)
+    if own == nil or other == nil or own == 0 or other == 0 then return "neutral" end
+    if own == other then return "friend" end
+    return "hostile"
+end
+
+local function contacts(self_data)
+    local now = socket.gettime()
+    if now - contacts_at < 1.0 then return contacts_cache end
+    contacts_at = now
+
+    local sp = self_data.Position
+    local objs = LoGetWorldObjects and LoGetWorldObjects() or nil
+    if type(objs) ~= "table" or type(sp) ~= "table" or not sp.x then
+        contacts_cache = nil
+        return nil
+    end
+    local mt = LoGetModelTime()
+    local dt = prev_mt and (mt - prev_mt) or nil
+    if dt and dt < 0.5 then return contacts_cache end -- paused: keep the last list
+
+    local own = self_data.CoalitionID or self_data.Coalition
+    local list, seen = {}, {}
+    for id, o in pairs(objs) do
+        local p = o.Position
+        if type(o.Type) == "table" and o.Type.level1 == 1 and o.LatLongAlt and p and p.x then
+            seen[id] = { x = p.x, z = p.z }
+            local dx, dz = p.x - sp.x, p.z - sp.z
+            local d = math.sqrt(dx * dx + dz * dz)
+            if d > 3 and d <= CONTACT_RANGE_M then -- d > 3 drops our own jet
+                local gs = -1
+                local pp = prev_pos[id]
+                if pp and dt then
+                    gs = math.sqrt((p.x - pp.x) ^ 2 + (p.z - pp.z) ^ 2) / dt
+                end
+                list[#list + 1] = {
+                    id = tostring(id),
+                    type = o.Name,
+                    side = side_of(own, o.CoalitionID or o.Coalition),
+                    lat = o.LatLongAlt.Lat,
+                    lon = o.LatLongAlt.Long,
+                    alt_m = o.LatLongAlt.Alt,
+                    gs = gs,
+                    d = d,
+                    px = p.x,
+                    pz = p.z,
+                }
+            end
+        end
+    end
+    prev_pos, prev_mt = seen, mt
+    table.sort(list, function(a, b) return a.d < b.d end)
+    for i = #list, CONTACT_MAX + 1, -1 do list[i] = nil end
+    for _, c in ipairs(list) do
+        -- Height above the terrain under the contact; omitted if the terrain query fails.
+        local ground = safe(LoGetAltitude, c.px, c.pz)
+        if type(ground) == "number" and type(c.alt_m) == "number" then c.agl_m = c.alt_m - ground end
+        c.d, c.px, c.pz = nil, nil, nil
+    end
+    contacts_cache = (#list > 0) and list or nil -- an empty list is omitted, not sent as {}
+    return contacts_cache
+end
+
 local function snapshot()
     local self_data = LoGetSelfData() or {}
     local mech = safe(LoGetMechInfo) or {}
@@ -129,6 +202,7 @@ local function snapshot()
         flare = snares.flare,
         rwr = safe(rwr),
         lamps = safe(lamps, self_data.Name),
+        contacts = safe(contacts, self_data),
     }
     return t
 end
@@ -142,6 +216,11 @@ local function encode(v)
         return '"' .. v:gsub('[%c"\\]', function(c) return string.format("\\u%04x", c:byte()) end) .. '"'
     elseif ty == "boolean" then return tostring(v)
     elseif ty == "table" then
+        if v[1] ~= nil then -- a list
+            local items = {}
+            for i = 1, #v do items[i] = encode(v[i]) end
+            return "[" .. table.concat(items, ",") .. "]"
+        end
         local parts = {}
         for k, val in pairs(v) do parts[#parts + 1] = '"' .. k .. '":' .. encode(val) end
         return "{" .. table.concat(parts, ",") .. "}"

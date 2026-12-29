@@ -69,6 +69,38 @@ pub struct Telemetry {
     /// and 0.0 when off. `None` when the exporter sent no panel data (not an F-16, or
     /// the cockpit panel was unavailable).
     pub lamps: Option<HashMap<String, f64>>,
+    /// Nearby aircraft, nearest first (empty when none, or the exporter doesn't send them).
+    pub contacts: Vec<Contact>,
+}
+
+/// Which side a contact is on, relative to us.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    Friend,
+    Hostile,
+    #[default]
+    Neutral,
+}
+
+/// Another aircraft near us, as seen by the sim (ground truth, not a sensor).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Contact {
+    /// Stable id for tracking the same aircraft between packets.
+    pub id: String,
+    /// DCS type name, e.g. "F-16C_50".
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub side: Side,
+    pub lat: f64,
+    pub lon: f64,
+    /// Altitude above sea level, metres.
+    pub alt_m: f64,
+    /// Height above the terrain under it, metres. `None` if the exporter couldn't tell.
+    pub agl_m: Option<f64>,
+    /// Ground speed in m/s, or negative while unknown (just appeared).
+    pub gs: f64,
 }
 
 /// Radar warning receiver summary: how many emitters are in each state.

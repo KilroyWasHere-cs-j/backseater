@@ -5,7 +5,9 @@ up, over a radio-filtered voice, when something needs attention: sink rate, gear
 fuel, warning lights, RWR threats, weapons and countermeasures, and the occasional dry
 remark when everything is quiet.
 
-Everything runs locally and offline. There is no cloud service and no API key.
+Flight callouts run locally and offline, with no cloud service or API key. The optional voice
+questions use speech recognition on your machine and your own Claude Code login to answer from
+the aircraft manuals.
 
 ```
 DCS  --(Lua exporter, UDP 127.0.0.1:7779)-->  backseater  -->  Piper TTS + radio effect  -->  speakers
@@ -30,7 +32,8 @@ so it doesn't repeat itself. Edit the lines to change the personality.
 ## The window
 
 Running the app opens a small window with the DCS connection status, live readouts, lit
-warning lights, a log of everything said, a mute switch, and a checkbox for every callout.
+warning lights, a log of everything said, a mute switch, a hold-to-talk button for manual
+questions, and a checkbox for every callout.
 
 ## Setup (Windows)
 
@@ -68,6 +71,37 @@ cargo run --release
 
 Start the app, then fly. The status dot turns green once DCS is sending data.
 
+## Asking the manual (voice)
+
+Optional. Hold **Scroll Lock** (works while DCS has focus) or the window's **Hold to talk**
+button, ask a question, and release. Your question is transcribed locally with whisper.cpp,
+matched against the manuals for the aircraft you are flying, answered by your local `claude`
+CLI, and spoken back. Answers come only from those manuals; if the answer isn't in them it
+says so. Both question and answer appear in the log.
+
+```
+mic --> whisper-cli --> search manuals/<aircraft> --> claude -p --> Piper --> speakers
+```
+
+The manuals live in `supporting_files/module_docs/<aircraft>/` (`f16` and `c130j`), as PDF
+or HTML. A question only ever sees the folder for the current aircraft. To add a manual,
+drop it in the folder.
+
+Setup:
+
+1. Get [whisper.cpp](https://github.com/ggml-org/whisper.cpp/releases) for Windows and a
+   model such as `ggml-base.en.bin`. Put `whisper-cli.exe` (with its DLLs) and the model in
+   `supporting_files/stt/` (git-ignored).
+2. PDFs are read with `pdftotext` (Xpdf or Poppler). Put it on `PATH` or in
+   `supporting_files/pdftotext/`. The extracted text is cached in `module_docs/*/.cache/`
+   and rebuilt if a manual changes. The first load of a big manual takes a few seconds.
+3. Install [Claude Code](https://claude.com/claude-code) and log in. Set `BACKSEATER_MODEL`
+   to change the model (default `sonnet`). To change the key, edit `PTT_VIRTUAL_KEY` in
+   `src/dcs/assistant.rs`.
+
+Without whisper installed, the rest of the app works as before and the window says why
+voice questions are off.
+
 ## Switching callouts off
 
 In the window, untick a callout (this lasts until you close the app). To make it permanent,
@@ -86,13 +120,18 @@ edit `lines.json`:
 - `src/dcs/chatter.rs` makes the random comments, only when things are calm.
 - `src/ai/` turns a line into speech: Piper for the voice, then a band-pass, compression and
   squelch to make it sound like a radio.
+- `src/ai/stt.rs` records the mic and runs whisper; `manual.rs` extracts, chunks and ranks
+  (BM25) manual text; `ask.rs` sends the best passages to `claude -p`; `src/dcs/assistant.rs`
+  ties it together on its own thread so slow answers never delay callouts.
 
 ## Caveats
 
 - **Not all data is verified in flight.** The ordnance, RWR and warning-lamp readings use
   DCS APIs whose F-16C behaviour hasn't been confirmed in a live flight. The console prints `[lamps]` and
   `[armament]` lines when those values change; if one shows `?`, that callout can't work yet.
-- Windows only for now (the voice player and paths assume it).
+- Windows only for now (the voice player, push-to-talk key and paths assume it).
+- Manual answers are only as good as the keyword search and the speech recognition; a
+  vague or misheard question may get "I could not find that in the manual".
 - Callout toggles in the window are not saved between runs.
 
 ## Development

@@ -4,6 +4,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::ai::tts::{Speaker, TtsConfig};
+use crate::dcs::aircraft::AircraftType;
+use crate::dcs::assistant;
+use crate::dcs::bios::Bios;
 use crate::dcs::chatter::Chatter;
 use crate::dcs::checks::{Check, default_checks};
 use crate::dcs::shared::{LogEntry, Shared};
@@ -14,21 +17,30 @@ use crate::dcs::telemetry::{self, Telemetry};
 pub fn monitor(shared: Arc<Shared>) -> std::io::Result<()> {
     let watcher = telemetry::TelemetryWatcher::start(telemetry::DEFAULT_ADDR)?;
     let tele = watcher.handle();
+    let mut bios = Bios::connect(AircraftType::Unknown)?;
     let mut checks = default_checks();
     let mut chatter = Chatter::new();
     let speaker = match Speaker::new(TtsConfig::default()) {
-        Ok(s) => s,
+        Ok(s) => Arc::new(s),
         Err(e) => {
             shared.status().error = Some(format!("text-to-speech failed to start: {e}"));
             return Err(std::io::Error::other(e.to_string()));
         }
     };
+    // Voice questions about the manual run on their own thread so slow answers never delay callouts.
+    {
+        let (shared, speaker) = (Arc::clone(&shared), Arc::clone(&speaker));
+        thread::spawn(move || assistant::run(shared, speaker));
+    }
     let mut last_lamps = String::new();
     let mut last_armament = String::new();
 
     loop {
         if tele.is_fresh(Duration::from_secs(2)) {
             let t = tele.get();
+            bios.set_aircraft_type(AircraftType::from_dcs_name(
+                t.aircraft.as_deref().unwrap_or(""),
+            ));
             {
                 let mut s = shared.status();
                 s.connected = true;
@@ -49,7 +61,7 @@ pub fn monitor(shared: Arc<Shared>) -> std::io::Result<()> {
             let spoke = check_systems(&t, &speaker, &shared, &mut checks);
             // Now and then, when it is calm, say something unprompted.
             if let Some(call) = chatter.update(&t, Instant::now(), spoke) {
-                say(call.id, false, &speaker, &shared);
+                say(call.id, false, call.text.as_deref(), &speaker, &shared);
             }
         } else {
             let mut s = shared.status();
@@ -74,24 +86,30 @@ pub fn check_systems(
     let now = Instant::now();
     let mut spoke = false;
     for call in checks.iter_mut().flat_map(|c| c.update(t, now)) {
-        spoke |= say(call.id, call.urgent, speaker, shared);
+        spoke |= say(call.id, call.urgent, call.text.as_deref(), speaker, shared);
     }
     spoke
 }
 
-/// Print, log and speak a random line for `id`, unless the callout is switched off.
+/// Print, log and speak `text` (or a random line for `id`), unless the callout is switched off.
 /// While muted the line is still printed and logged, just not spoken.
-fn say(id: &str, urgent: bool, speaker: &Speaker, shared: &Shared) -> bool {
+fn say(id: &str, urgent: bool, text: Option<&str>, speaker: &Speaker, shared: &Shared) -> bool {
     let line = {
         let mut lines = shared.lines();
         if !lines.is_enabled(id) {
             return false;
         }
-        lines.pick(id)
+        text.map_or_else(|| lines.pick(id), str::to_owned)
     };
     let muted = shared.muted.load(Ordering::Relaxed);
     println!("[backseater] {line}{}", if muted { " (muted)" } else { "" });
-    shared.push_log(LogEntry { at: Instant::now(), id: id.to_owned(), text: line.clone(), urgent, muted });
+    shared.push_log(LogEntry {
+        at: Instant::now(),
+        id: id.to_owned(),
+        text: line.clone(),
+        urgent,
+        muted,
+    });
     if !muted {
         if urgent {
             speaker.say_now(&line);
