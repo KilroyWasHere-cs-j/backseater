@@ -15,6 +15,27 @@ local prev_start, prev_after, prev_stop = LuaExportStart, LuaExportAfterNextFram
 
 local function num(v, d) if type(v) == "number" then return v end return d or 0 end
 
+-- F-16C telelight panel (eyebrow warning lights): cockpit argument numbers, from
+-- Mods/aircraft/F-16C/Cockpit/Scripts/MainPanel/lamps.lua. Value is ~1 when lit, 0 when off.
+local TELELIGHT_ARGS = {
+    eng_fire = 126, engine = 127, hyd_oil_press = 129, flcs = 130,
+    dbu_on = 131, to_ldg_config = 133, canopy = 134, oxy_low = 135,
+}
+
+-- Returns a table of lamp values, or nil if this is not the F-16 or the panel is unavailable.
+local function telelights(aircraft)
+    if not (aircraft and string.find(aircraft, "F-16", 1, true)) or not GetDevice then return nil end
+    local panel = GetDevice(0)
+    if not panel then return nil end
+    pcall(function() panel:update_arguments() end)
+    local out = {}
+    for name, arg in pairs(TELELIGHT_ARGS) do
+        local ok, v = pcall(function() return panel:get_argument_value(arg) end)
+        if ok and type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then out[name] = v end
+    end
+    return out
+end
+
 local function snapshot()
     local self_data = LoGetSelfData() or {}
     local pos = self_data.Position or {}
@@ -45,6 +66,7 @@ local function snapshot()
         rpm_left = eng.RPM and eng.RPM.left,
         fuel_flow = eng.FuelConsumption and eng.FuelConsumption.left,
         gear = LoGetMechInfo and LoGetMechInfo().gear and LoGetMechInfo().gear.value,
+        telelights = telelights(self_data.Name),
     }
     return t
 end
@@ -57,6 +79,10 @@ local function encode(v)
     elseif ty == "string" then
         return '"' .. v:gsub('[%c"\\]', function(c) return string.format("\\u%04x", c:byte()) end) .. '"'
     elseif ty == "boolean" then return tostring(v)
+    elseif ty == "table" then
+        local parts = {}
+        for k, val in pairs(v) do parts[#parts + 1] = '"' .. k .. '":' .. encode(val) end
+        return "{" .. table.concat(parts, ",") .. "}"
     end
     return "null"
 end

@@ -52,6 +52,23 @@ pub struct Telemetry {
     pub gs_ms: f64,
     /// Speed along the nose (m/s): positive forward, negative backward (pushback).
     pub fwd_ms: f64,
+    /// F-16 telelight panel lamps. All off when the aircraft has no such panel.
+    pub telelights: TeleLights,
+}
+
+/// F-16C telelight (eyebrow warning) panel. Each value is ~1.0 when the lamp is lit
+/// and 0.0 when off, straight from the cockpit argument.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct TeleLights {
+    pub eng_fire: f64,
+    pub engine: f64,
+    pub hyd_oil_press: f64,
+    pub flcs: f64,
+    pub dbu_on: f64,
+    pub to_ldg_config: f64,
+    pub canopy: f64,
+    pub oxy_low: f64,
 }
 
 #[derive(Default)]
@@ -179,5 +196,17 @@ mod tests {
         let t = h.get();
         assert_eq!(t.aircraft.as_deref(), Some("F-16C_50"));
         assert_eq!(t.mach, 0.85);
+    }
+
+    #[test]
+    fn parses_telelights_and_defaults_when_absent() {
+        let t: Telemetry =
+            serde_json::from_str(r#"{"telelights":{"eng_fire":1,"canopy":0,"extra":1}}"#).unwrap();
+        assert_eq!(t.telelights.eng_fire, 1.0);
+        assert_eq!(t.telelights.canopy, 0.0);
+        assert_eq!(t.telelights.flcs, 0.0); // missing lamp is off
+
+        let none: Telemetry = serde_json::from_str(r#"{"mach":0.5}"#).unwrap();
+        assert_eq!(none.telelights.eng_fire, 0.0);
     }
 }

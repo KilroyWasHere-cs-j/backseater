@@ -1,0 +1,107 @@
+{
+  "motion_start": [
+    "Let's do this... try not to get us killed.",
+    "We're rolling. Please be gentle with the jet.",
+    "And we're moving. No pressure, but I'm sitting right behind you.",
+    "Here we go. I've got your six, mostly.",
+    "Rolling out. Try to find the runway this time."
+  ],
+  "sink_rate": [
+    "Sink rate.",
+    "You're sinking. Sink rate.",
+    "Sink rate, you're coming down fast.",
+    "Watch your sink rate.",
+    "Descent rate is high. Sink rate."
+  ],
+  "pull_up": [
+    "Pull up! Pull up!",
+    "Pull up now! Pull up!",
+    "Ground! Pull up, pull up!",
+    "Pull up! You're about to meet the terrain!",
+    "Pull up! Pull up! Now!"
+  ],
+  "gear": [
+    "Gear! Check gear.",
+    "Gear! Gear is not down.",
+    "Check gear! You're low and slow with no gear.",
+    "Gear, gear! Put the gear down.",
+    "Hey, gear. We would like it down."
+  ],
+  "over_g": [
+    "Easy on the G.",
+    "Easy, you're pulling too many G.",
+    "G limit, ease it off.",
+    "Watch the G, you'll bend the jet.",
+    "That's a lot of G. Ease off."
+  ],
+  "high_aoa": [
+    "Angle of attack.",
+    "Watch your angle of attack.",
+    "Angle of attack is high.",
+    "You're getting high on alpha. Angle of attack.",
+    "Angle of attack, ease it off."
+  ],
+  "bingo_fuel": [
+    "Bingo fuel.",
+    "Bingo. Time to think about going home.",
+    "We're at bingo fuel.",
+    "Bingo fuel. The tanks are not bottomless.",
+    "Fuel is at bingo. Let's head home."
+  ],
+  "lamp_eng_fire": [
+    "Engine fire light.",
+    "The engine fire light is on.",
+    "We have an engine fire light.",
+    "Engine fire light is lit.",
+    "Engine fire light, check it now."
+  ],
+  "lamp_engine": [
+    "Engine light.",
+    "The engine light is on.",
+    "We have an engine light.",
+    "Engine light is lit.",
+    "Engine light, check your engine."
+  ],
+  "lamp_hyd_oil_press": [
+    "Hydraulic oil pressure light.",
+    "The hydraulic oil pressure light is on.",
+    "We have a hydraulic oil pressure light.",
+    "Hydraulic oil pressure light is lit.",
+    "Hydraulic oil pressure light, check your pressures."
+  ],
+  "lamp_flcs": [
+    "F L C S light.",
+    "The F L C S light is on.",
+    "We have an F L C S light.",
+    "F L C S light is lit.",
+    "F L C S light, flight controls need a look."
+  ],
+  "lamp_dbu_on": [
+    "D B U on light.",
+    "The D B U on light is on.",
+    "We have a D B U on light.",
+    "D B U on light is lit.",
+    "D B U on light, we're on digital backup."
+  ],
+  "lamp_to_ldg_config": [
+    "Takeoff landing config light.",
+    "The takeoff landing config light is on.",
+    "We have a takeoff landing config light.",
+    "Takeoff landing config light is lit.",
+    "Takeoff landing config light, check gear and flaps."
+  ],
+  "lamp_canopy": [
+    "Canopy light.",
+    "The canopy light is on.",
+    "We have a canopy light.",
+    "Canopy light is lit.",
+    "Canopy light, check your canopy."
+  ],
+  "lamp_oxy_low": [
+    "Oxygen low light.",
+    "The oxygen low light is on.",
+    "We have an oxygen low light.",
+    "Oxygen low light is lit.",
+    "Oxygen low light, check your oxygen."
+  ]
+}
