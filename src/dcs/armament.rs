@@ -64,16 +64,28 @@ const RELEASE_GAP: Duration = Duration::from_secs(3);
 
 /// "Weapon away" when a missile or bomb leaves, "stores jettisoned" for tanks and pods,
 /// and "winchester" when the last weapon is gone.
+///
+/// "Winchester" is called once. After that the aircraft counts as empty, and a count
+/// that flickers between 0 and 1 is ignored. It only arms again after a real rearm:
+/// two or more weapons, or any weapon loaded while on the ground.
 pub struct Ordnance {
     weapons: Option<f64>,
     stores: Option<f64>,
     last_weapon_call: Option<Instant>,
     last_store_call: Option<Instant>,
+    /// "Winchester" has been called and we have not been rearmed since.
+    empty: bool,
 }
 
 impl Ordnance {
     pub fn new() -> Self {
-        Self { weapons: None, stores: None, last_weapon_call: None, last_store_call: None }
+        Self {
+            weapons: None,
+            stores: None,
+            last_weapon_call: None,
+            last_store_call: None,
+            empty: false,
+        }
     }
 }
 
@@ -91,12 +103,16 @@ impl Check for Ordnance {
         let mut out = Vec::new();
 
         if let Some(weapons) = t.weapons {
+            if self.empty && (weapons >= 2.0 || (!in_flight && weapons > 0.0)) {
+                self.empty = false; // really rearmed
+            }
             if let Some(prev) = self.weapons {
-                if weapons < prev && in_flight {
+                if !self.empty && weapons < prev && in_flight {
                     if rate_limited(&mut self.last_weapon_call, now) {
                         out.push(Callout::normal("weapon_released"));
                     }
                     if weapons <= 0.0 {
+                        self.empty = true;
                         out.push(Callout::normal("winchester"));
                     }
                 }
@@ -154,8 +170,13 @@ impl Check for RwrCheck {
 const LOW_FRACTION: f64 = 0.25;
 const MIN_LOAD_FOR_LOW: f64 = 8.0;
 
+/// A count that goes up by at least this much is a rearm even if it is still a small load.
+const REARM_JUMP: f64 = 5.0;
+
 /// Tracks one countermeasure dispenser. The "most seen" count stands in for the full
-/// load, and any increase (rearm) starts it over.
+/// load. "Low" and "out" are each called once as the stock runs down; only a real
+/// rearm (the count climbing back above the "low" line, or jumping up) arms them again,
+/// so a count that flickers around zero cannot repeat the callout.
 #[derive(Default)]
 struct Stock {
     most: f64,
@@ -172,8 +193,11 @@ enum Level {
 
 impl Stock {
     fn update(&mut self, count: f64) -> Option<Level> {
-        if self.last.is_some_and(|prev| count > prev) {
-            *self = Self::default(); // rearmed
+        let rearmed = self.last.is_some_and(|prev| {
+            count > prev && (count > self.most * LOW_FRACTION || count - prev >= REARM_JUMP)
+        });
+        if rearmed {
+            *self = Self::default();
         }
         self.last = Some(count);
         self.most = self.most.max(count);
@@ -304,6 +328,39 @@ mod tests {
     }
 
     #[test]
+    fn winchester_is_called_once_even_if_the_count_flickers() {
+        let mut o = Ordnance::new();
+        let now = Instant::now();
+        o.update(&loadout(2.0, 0.0), now);
+        assert_eq!(ids(&o.update(&loadout(0.0, 0.0), now + SECOND)), ["weapon_released", "winchester"]);
+        // The count blips 0 -> 1 -> 0 -> 1 -> 0 afterwards: silence.
+        for (i, w) in [1.0, 0.0, 1.0, 0.0, 0.0].into_iter().enumerate() {
+            let at = now + Duration::from_secs(10 + 5 * i as u64);
+            assert!(o.update(&loadout(w, 0.0), at).is_empty(), "repeated at {w}");
+        }
+    }
+
+    #[test]
+    fn winchester_arms_again_after_a_real_rearm() {
+        let now = Instant::now();
+        // Rearmed in the air (a full load shows up).
+        let mut o = Ordnance::new();
+        o.update(&loadout(1.0, 0.0), now);
+        assert_eq!(ids(&o.update(&loadout(0.0, 0.0), now + SECOND)).len(), 2);
+        o.update(&loadout(4.0, 0.0), now + 10 * SECOND);
+        let again = o.update(&loadout(0.0, 0.0), now + 20 * SECOND);
+        assert_eq!(ids(&again), ["weapon_released", "winchester"]);
+        // ... and after landing and loading a single weapon.
+        let mut o = Ordnance::new();
+        o.update(&loadout(1.0, 0.0), now);
+        o.update(&loadout(0.0, 0.0), now + SECOND);
+        let ground = |w| Telemetry { alt_agl_m: 0.0, ..loadout(w, 0.0) };
+        o.update(&ground(1.0), now + 30 * SECOND);
+        let out = o.update(&loadout(0.0, 0.0), now + 60 * SECOND);
+        assert_eq!(ids(&out), ["weapon_released", "winchester"]);
+    }
+
+    #[test]
     fn dropped_tank_is_stores_not_a_weapon() {
         let mut o = Ordnance::new();
         let now = Instant::now();
@@ -365,6 +422,32 @@ mod tests {
         assert_eq!(ids(&c.update(&cm(0.0, 30.0), now)), ["chaff_out"]);
         assert!(c.update(&cm(60.0, 30.0), now).is_empty()); // rearmed
         assert_eq!(ids(&c.update(&cm(0.0, 30.0), now)), ["chaff_out"]);
+    }
+
+    #[test]
+    fn out_is_called_once_even_if_the_count_flickers_at_zero() {
+        let mut c = Countermeasures::new();
+        let now = Instant::now();
+        c.update(&cm(60.0, 30.0), now);
+        assert_eq!(ids(&c.update(&cm(0.0, 30.0), now)), ["chaff_out"]);
+        // Jitter between 0 and 1, then 0 and 2, must not repeat the callout.
+        for count in [1.0, 0.0, 1.0, 0.0, 2.0, 0.0, 0.0] {
+            assert!(c.update(&cm(count, 30.0), now).is_empty(), "repeated at {count}");
+        }
+    }
+
+    #[test]
+    fn flares_out_is_also_once_and_a_small_rearm_still_counts() {
+        let mut c = Countermeasures::new();
+        let now = Instant::now();
+        c.update(&cm(60.0, 30.0), now);
+        assert_eq!(ids(&c.update(&cm(60.0, 0.0), now)), ["flare_out"]);
+        for _ in 0..10 {
+            assert!(c.update(&cm(60.0, 0.0), now).is_empty());
+        }
+        // Rearmed with only 10 flares (below the old "low" line, but a real jump up).
+        assert!(c.update(&cm(60.0, 10.0), now).is_empty());
+        assert_eq!(ids(&c.update(&cm(60.0, 0.0), now)), ["flare_out"]);
     }
 
     #[test]

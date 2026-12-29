@@ -2,7 +2,7 @@
   "motion_start": {
     "enabled": true,
     "lines": [
-      "Let's do this... try not to get us killed.",
+      "Let's do this. Try not to get us killed.",
       "We're rolling. Please be gentle with the jet.",
       "And we're moving. No pressure, but I'm sitting right behind you.",
       "Here we go. I've got your six, mostly.",
@@ -309,7 +309,7 @@
       "The hook light is on.",
       "Hook is down we need the crew cheif to fix that.",
       "Hook light is lit. I'll brace for a hard landing.",
-      "We got a hooker..."
+      "We got a hooker."
     ]
   },
   "lamp_stores_config": {
@@ -379,7 +379,8 @@
       "The forward fuel low light is on.",
       "We have a forward fuel low light.",
       "Forward fuel low light is lit.",
-      "Check the forward fuel low light."
+      "Check the forward fuel low light.",
+      "Fuel is outta balance"
     ]
   },
   "lamp_aft_fuel_low": {
@@ -389,7 +390,8 @@
       "The aft fuel low light is on.",
       "We have an aft fuel low light.",
       "Aft fuel low light is lit.",
-      "Check the aft fuel low light."
+      "Check the aft fuel low light.",
+      "We either need to land or go to the gas station in the sky"
     ]
   },
   "alt_500": {
@@ -397,7 +399,7 @@
     "lines": [
       "Five hundred.",
       "Five hundred feet.",
-      "Five hundred, you're looking good.",
+      "Five zero zero",
       "Five hundred above."
     ]
   },
@@ -432,7 +434,8 @@
       "Ten.",
       "Ten feet.",
       "Ten, hold it off.",
-      "Ten, ease it down."
+      "Ten, ease it down.",
+      "Retard, retard"
     ]
   },
   "approach_fast": {
@@ -442,7 +445,8 @@
       "You're fast.",
       "Fast, bring the speed back.",
       "A little fast on final.",
-      "Fast, watch your speed."
+      "Fast, watch your speed.",
+
     ]
   },
   "approach_slow": {
@@ -472,7 +476,10 @@
       "Overspeed, slow down.",
       "You're overspeeding. Pull the power back.",
       "Overspeed, you'll break something.",
-      "Overspeed! Throttle back."
+      "Overspeed! Throttle back.",
+      "Speed demon",
+      "Fast man, fast!!",
+      "Booming and zooming"
     ]
   },
   "gear_speed": {
@@ -562,7 +569,7 @@
       "Stores released.",
       "Stores are gone.",
       "We just dropped stores.",
-      "Stores jettisoned, tanks or pods are off."
+      "Stores jettisoned, donik"
     ]
   },
   "winchester": {
@@ -580,9 +587,10 @@
     "lines": [
       "Spike!",
       "Spike, something has a lock on us.",
-      "We're locked. Spike!",
+      "We're locked.",
       "Radar lock, we're being tracked.",
-      "Spike, someone is tracking us."
+      "Spike, someone is tracking us.",
+      "Well they know we are here."
     ]
   },
   "rwr_missile": {
@@ -592,8 +600,14 @@
       "Missile launch, break!",
       "Missile in the air! Defend!",
       "Missile launch, they shot at us!",
-      "Missile! Missile! Defend now!",
-      "Missile is inbound!"
+      "Notch notch",
+      "Go defensive!!",
+      "Missile is inbound!",
+      "Ah. Shit R W R is screaming!!",
+      "Do some of that pilot shit!!",
+      "Get that thing off of us!!",
+      "Well ah hell I guess this is how I die.",
+      "I got a bad feeling about this!!"
     ]
   },
   "chaff_low": {
@@ -633,7 +647,8 @@
       "Flares are empty.",
       "No flares left.",
       "We're out of flares.",
-      "Flares gone, no more heat decoys."
+      "Flares gone, no more heat decoys.",
+      "We have no more IR defenses"
     ]
   }
 }

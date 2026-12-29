@@ -579,6 +579,20 @@ mod tests {
     }
 
     #[test]
+    fn bingo_is_called_once_even_if_fuel_wobbles_around_the_line() {
+        let mut c = BingoFuel::new();
+        let now = Instant::now();
+        let fuel = |kg| Telemetry { fuel_internal: kg, ..flying() };
+        assert_eq!(texts(&c.update(&fuel(905.0), now)), Vec::<&str>::new()); // still above
+        assert_eq!(texts(&c.update(&fuel(899.0), now + SECOND)), ["bingo_fuel"]);
+        // Gauge noise and sloshing across the line (but nowhere near a refuel).
+        for (i, kg) in [903.0, 897.0, 912.0, 895.0, 930.0, 890.0].into_iter().enumerate() {
+            let at = now + Duration::from_secs(2 + i as u64);
+            assert!(c.update(&fuel(kg), at).is_empty(), "repeated at {kg}");
+        }
+    }
+
+    #[test]
     fn missing_fuel_data_does_not_trigger_bingo() {
         let t = Telemetry { fuel_internal: 0.0, ..flying() };
         assert!(BingoFuel::new().update(&t, Instant::now()).is_empty());

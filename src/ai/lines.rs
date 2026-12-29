@@ -61,7 +61,7 @@ pub fn default_path() -> PathBuf {
 
 /// Every callout id, with the line used when `lines.json` has nothing for it.
 pub const DEFAULTS: &[(&str, &str)] = &[
-    ("motion_start", "Let's do this... try not to get us killed."),
+    ("motion_start", "Let's do this. Try not to get us killed."),
     ("sink_rate", "Sink rate."),
     ("pull_up", "Pull up! Pull up!"),
     ("gear", "Gear! Check gear."),
