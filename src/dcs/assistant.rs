@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use crate::ai::ask;
 use crate::ai::manual::Manual;
-use crate::ai::stt::{self, Recording, SttConfig};
+use crate::ai::stt::{self, Recording, SttConfig, Transcriber};
 use crate::ai::tts::Speaker;
 use crate::dcs::aircraft::AircraftType;
 use crate::dcs::shared::{LogEntry, Shared, VoiceState};
@@ -40,11 +40,16 @@ fn key_down(_vk: i32) -> bool {
 
 /// Run forever on its own thread.
 pub fn run(shared: Arc<Shared>, speaker: Arc<Speaker>) {
-    let cfg = SttConfig::default();
-    if let Err(e) = cfg.check() {
-        shared.status().voice_note = Some(format!("Voice questions off: {e} (see README)"));
-        return;
-    }
+    shared.set_voice(VoiceState::Indexing);
+    let whisper = match Transcriber::load(&SttConfig::default()) {
+        Ok(w) => w,
+        Err(e) => {
+            shared.status().voice_note = Some(format!("Voice questions off: {e} (see README)"));
+            shared.set_voice(VoiceState::Idle);
+            return;
+        }
+    };
+    shared.set_voice(VoiceState::Idle);
     let mut manual: Option<(AircraftType, Result<Manual, String>)> = None;
     let mut recording: Option<(Recording, Instant)> = None;
 
@@ -87,7 +92,7 @@ pub fn run(shared: Arc<Shared>, speaker: Arc<Speaker>) {
                 if secs < MIN_SECS || stt::level(&samples) < MIN_LEVEL {
                     shared.set_voice(VoiceState::Idle);
                 } else {
-                    answer(&shared, &speaker, &cfg, aircraft, manual.as_ref().map(|(_, m)| m), &samples);
+                    answer(&shared, &speaker, &whisper, aircraft, manual.as_ref().map(|(_, m)| m), &samples);
                 }
             }
             (false, None) => {}
@@ -114,13 +119,13 @@ fn current_aircraft(shared: &Shared) -> AircraftType {
 fn answer(
     shared: &Shared,
     speaker: &Speaker,
-    cfg: &SttConfig,
+    whisper: &Transcriber,
     aircraft: AircraftType,
     manual: Option<&Result<Manual, String>>,
     samples: &[f32],
 ) {
     shared.set_voice(VoiceState::Transcribing);
-    let question = match stt::transcribe(cfg, samples) {
+    let question = match whisper.transcribe(samples) {
         Ok(q) if !q.is_empty() => q,
         Ok(_) => return shared.set_voice(VoiceState::Idle),
         Err(e) => return fail(shared, &e),

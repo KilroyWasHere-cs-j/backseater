@@ -1,16 +1,13 @@
 //! Speech-to-text, fully local: record the microphone while the push-to-talk key is
-//! held, then hand the audio to `whisper-cli.exe` (whisper.cpp) and read the text back.
-//!
-//! Files live in `supporting_files/stt/`: `whisper-cli.exe` (with its DLLs) and a ggml
-//! model such as `ggml-base.en.bin`.
+//! held, then run the audio through whisper.cpp (via `whisper-rs`) in this process.
 
-use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, Stream};
+use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 /// Whisper wants 16 kHz mono.
 pub const WHISPER_RATE: u32 = 16_000;
@@ -34,18 +31,10 @@ impl Default for SttConfig {
 }
 
 impl SttConfig {
-    fn exe(&self) -> PathBuf {
-        self.dir.join("whisper-cli.exe")
-    }
-
-    /// An error message if whisper is not installed.
+    /// An error message if the model file is missing.
     pub fn check(&self) -> Result<(), String> {
-        for p in [self.exe(), self.dir.join(&self.model)] {
-            if !p.exists() {
-                return Err(format!("missing speech-to-text file: {}", p.display()));
-            }
-        }
-        Ok(())
+        let p = self.dir.join(&self.model);
+        if p.exists() { Ok(()) } else { Err(format!("missing speech-to-text model: {}", p.display())) }
     }
 }
 
@@ -148,51 +137,38 @@ pub fn level(samples: &[f32]) -> f32 {
     (samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32).sqrt()
 }
 
-/// 16-bit PCM mono WAV bytes.
-pub fn wav_bytes(samples: &[f32], rate: u32) -> Vec<u8> {
-    let data_len = (samples.len() * 2) as u32;
-    let mut b = Vec::with_capacity(44 + data_len as usize);
-    b.extend_from_slice(b"RIFF");
-    b.extend_from_slice(&(36 + data_len).to_le_bytes());
-    b.extend_from_slice(b"WAVEfmt ");
-    b.extend_from_slice(&16u32.to_le_bytes());
-    b.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    b.extend_from_slice(&1u16.to_le_bytes()); // mono
-    b.extend_from_slice(&rate.to_le_bytes());
-    b.extend_from_slice(&(rate * 2).to_le_bytes());
-    b.extend_from_slice(&2u16.to_le_bytes());
-    b.extend_from_slice(&16u16.to_le_bytes());
-    b.extend_from_slice(b"data");
-    b.extend_from_slice(&data_len.to_le_bytes());
-    for s in samples {
-        b.extend_from_slice(&((s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16).to_le_bytes());
-    }
-    b
-}
-
 /// Words that help whisper with the vocabulary of fast-jet manuals.
 const PROMPT: &str = "DCS World cockpit question. F-16 Viper, C-130J Hercules, HOTAS, MFD, HUD, \
     DED, UFC, HSD, FCR, TGP, HARM, AMRAAM, JDAM, CMDS, RWR, ILS, TACAN, INS, JFS, EPU, SOI, CCRP.";
 
-/// Transcribe 16 kHz mono audio with whisper.cpp. Returns the recognised text.
-pub fn transcribe(cfg: &SttConfig, samples: &[f32]) -> Result<String, String> {
-    cfg.check()?;
-    let wav = std::env::temp_dir().join(format!("backseater-question-{}.wav", std::process::id()));
-    fs::write(&wav, wav_bytes(samples, WHISPER_RATE)).map_err(|e| format!("writing audio: {e}"))?;
+/// A loaded whisper model. Loading takes a second or two, so keep one around.
+pub struct Transcriber {
+    ctx: WhisperContext,
+}
 
-    let mut cmd = Command::new(cfg.exe());
-    cmd.arg("-m").arg(cfg.dir.join(&cfg.model));
-    cmd.arg("-f").arg(&wav);
-    cmd.args(["-l", "en", "-nt", "-np", "--prompt", PROMPT]);
-    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    hide_window(&mut cmd);
-    let out = cmd.output().map_err(|e| format!("could not run whisper-cli: {e}"));
-    let _ = fs::remove_file(&wav);
-    let out = out?;
-    if !out.status.success() {
-        return Err(format!("whisper-cli failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+impl Transcriber {
+    pub fn load(cfg: &SttConfig) -> Result<Self, String> {
+        cfg.check()?;
+        let path = cfg.dir.join(&cfg.model);
+        let ctx = WhisperContext::new_with_params(&path, WhisperContextParameters::default())
+            .map_err(|e| format!("could not load whisper model: {e}"))?;
+        Ok(Self { ctx })
     }
-    Ok(clean_transcript(&String::from_utf8_lossy(&out.stdout)))
+
+    /// Transcribe 16 kHz mono audio. Returns the recognised text, possibly empty.
+    pub fn transcribe(&self, samples: &[f32]) -> Result<String, String> {
+        let mut state = self.ctx.create_state().map_err(|e| format!("whisper: {e}"))?;
+        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        params.set_language(Some("en"));
+        params.set_initial_prompt(PROMPT);
+        params.set_print_special(false);
+        params.set_print_progress(false);
+        params.set_print_realtime(false);
+        params.set_print_timestamps(false);
+        state.full(params, samples).map_err(|e| format!("whisper: {e}"))?;
+        let raw: String = state.as_iter().map(|s| s.to_string()).collect::<Vec<_>>().join(" ");
+        Ok(clean_transcript(&raw))
+    }
 }
 
 /// Whisper marks silence and noise as `[BLANK_AUDIO]`, `(wind blowing)` and the like.
@@ -241,16 +217,39 @@ mod tests {
     }
 
     #[test]
-    fn wav_has_a_header_and_two_bytes_per_sample() {
-        let w = wav_bytes(&[0.0, 1.0, -1.0], 16_000);
-        assert_eq!(&w[0..4], b"RIFF");
-        assert_eq!(w.len(), 44 + 6);
-        assert_eq!(i16::from_le_bytes([w[46], w[47]]), i16::MAX);
-    }
-
-    #[test]
     fn silence_has_no_level() {
         assert_eq!(level(&[0.0; 100]), 0.0);
         assert!(level(&[0.5; 100]) > 0.4);
+    }
+}
+
+#[cfg(test)]
+mod live {
+    use super::*;
+
+    /// Needs the model in supporting_files/stt: `cargo test live_whisper -- --ignored --nocapture`.
+    /// Silence must transcribe to nothing without crashing.
+    #[test]
+    #[ignore]
+    fn live_whisper() {
+        let w = Transcriber::load(&SttConfig::default()).unwrap();
+        let t = std::time::Instant::now();
+        let text = w.transcribe(&vec![0.0; 16_000 * 2]).unwrap();
+        println!("{text:?} in {:?}", t.elapsed());
+    }
+}
+
+#[cfg(test)]
+mod live_speech {
+    use super::*;
+
+    /// `BACKSEATER_TEST_WAV=path cargo test live_speech -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_speech() {
+        let Ok(path) = std::env::var("BACKSEATER_TEST_WAV") else { return };
+        let (samples, rate) = crate::ai::tts::parse_wav(&std::fs::read(path).unwrap()).unwrap();
+        let w = Transcriber::load(&SttConfig::default()).unwrap();
+        println!("HEARD: {:?}", w.transcribe(&resample(&samples, rate, WHISPER_RATE)).unwrap());
     }
 }

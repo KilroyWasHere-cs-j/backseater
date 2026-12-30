@@ -74,13 +74,13 @@ Start the app, then fly. The status dot turns green once DCS is sending data.
 ## Asking the manual (voice)
 
 Optional. Hold **Scroll Lock** (works while DCS has focus) or the window's **Hold to talk**
-button, ask a question, and release. Your question is transcribed locally with whisper.cpp,
+button, ask a question, and release. Your question is transcribed locally with whisper.cpp (via whisper-rs),
 matched against the manuals for the aircraft you are flying, answered by your local `claude`
 CLI, and spoken back. Answers come only from those manuals; if the answer isn't in them it
 says so. Both question and answer appear in the log.
 
 ```
-mic --> whisper-cli --> search manuals/<aircraft> --> claude -p --> Piper --> speakers
+mic --> whisper-rs --> search manuals/<aircraft> --> claude -p --> Piper --> speakers
 ```
 
 The manuals live in `supporting_files/module_docs/<aircraft>/` (`f16` and `c130j`), as PDF
@@ -89,8 +89,11 @@ drop it in the folder.
 
 Setup:
 
-1. Get [whisper.cpp](https://github.com/ggml-org/whisper.cpp/releases) for Windows and a
-   model such as `ggml-base.en.bin`. Put `whisper-cli.exe` (with its DLLs) and the model in
+1. Speech recognition runs inside the app through `whisper-rs`, which compiles whisper.cpp,
+   so building needs [LLVM](https://github.com/llvm/llvm-project/releases) (set
+   `LIBCLANG_PATH` to its `bin` folder) and [CMake](https://cmake.org/download/) on `PATH`.
+   Download a model such as
+   [`ggml-base.en.bin`](https://huggingface.co/ggerganov/whisper.cpp/tree/main) into
    `supporting_files/stt/` (git-ignored).
 2. PDFs are read with `pdftotext` (Xpdf or Poppler). Put it on `PATH` or in
    `supporting_files/pdftotext/`. The extracted text is cached in `module_docs/*/.cache/`
@@ -99,7 +102,7 @@ Setup:
    to change the model (default `sonnet`). To change the key, edit `PTT_VIRTUAL_KEY` in
    `src/dcs/assistant.rs`.
 
-Without whisper installed, the rest of the app works as before and the window says why
+Without the model file, the rest of the app works as before and the window says why
 voice questions are off.
 
 ## Switching callouts off

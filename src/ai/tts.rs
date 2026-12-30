@@ -215,7 +215,7 @@ impl Drop for PiperProcess {
 }
 
 /// Minimal parser for 16-bit mono PCM WAV, which is what Piper writes.
-fn parse_wav(b: &[u8]) -> Option<(Vec<f32>, u32)> {
+pub(crate) fn parse_wav(b: &[u8]) -> Option<(Vec<f32>, u32)> {
     if b.len() < 44 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
         return None;
     }
