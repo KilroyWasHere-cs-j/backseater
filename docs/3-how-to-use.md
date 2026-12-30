@@ -22,8 +22,8 @@ pcall(function() local l=require('lfs'); dofile(l.writedir()..[[Scripts\backseat
 - **Ask the manual:** shows the push-to-talk key and what it is doing.
 - **What the backseater said:** everything it has said, newest first. Red is urgent, grey was muted.
 - **Callouts (right):** every callout in collapsible groups. Untick one to silence it, use a
-  group's All on / All off, or type in the filter box. This lasts until you close the app; to
-  make it permanent, set `"enabled": false` for that callout in `lines.json`.
+  group's All on / All off, or type in the filter box. Press Save to keep your choices in that
+  aircraft's `lines.json`; Load reads it back. It loads by itself when DCS reports that aircraft.
 - **Mute** (top right) logs callouts but does not speak them.
 
 ## Asking the manual

@@ -168,8 +168,53 @@ impl Settings {
     }
 }
 
+/// The shared settings file, used when no aircraft has its own.
 pub fn path() -> PathBuf {
     crate::paths::supporting_files().join("settings.json")
+}
+
+/// One aircraft's own settings file, next to its callout lines: `lines/<dir>/settings.json`.
+pub fn profile_path(dir: &str) -> PathBuf {
+    crate::paths::supporting_files().join("lines").join(dir).join("settings.json")
+}
+
+fn profile_slot() -> &'static RwLock<Option<String>> {
+    static PROFILE: RwLock<Option<String>> = RwLock::new(None);
+    &PROFILE
+}
+
+/// The aircraft folder whose settings file is in use (`f16`, `c130j`), if any.
+pub fn profile() -> Option<String> {
+    profile_slot().read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The file that "save" writes: the aircraft's own, or the shared one with no aircraft.
+pub fn active_path() -> PathBuf {
+    profile().map_or_else(path, |d| profile_path(&d))
+}
+
+/// Switch to an aircraft's settings (or back to the shared ones with `None`) and load them.
+/// An aircraft with no file of its own yet uses the shared settings until one is saved.
+pub fn activate(dir: Option<&str>) {
+    *profile_slot().write().unwrap_or_else(|e| e.into_inner()) = dir.map(str::to_owned);
+    if cfg!(test) {
+        return;
+    }
+    let file = match dir {
+        Some(d) if profile_path(d).exists() => profile_path(d),
+        _ => path(),
+    };
+    *current().write().unwrap_or_else(|e| e.into_inner()) = Arc::new(load_from(&file));
+}
+
+/// Load the settings file again, throwing away anything not saved.
+pub fn reload() {
+    activate(profile().as_deref());
+}
+
+/// Save `settings` as the shared defaults, used by aircraft without a file of their own.
+pub fn save_default(settings: &Settings) -> std::io::Result<()> {
+    save_to(&path(), settings)
 }
 
 /// Read settings from `path`. A missing or broken file gives the defaults.
@@ -203,7 +248,7 @@ pub fn get() -> Arc<Settings> {
 /// Use `settings` from now on and save them.
 pub fn set(settings: Settings) -> std::io::Result<()> {
     if !cfg!(test) {
-        save_to(&path(), &settings)?;
+        save_to(&active_path(), &settings)?;
     }
     *current().write().unwrap_or_else(|e| e.into_inner()) = Arc::new(settings);
     Ok(())
@@ -211,6 +256,9 @@ pub fn set(settings: Settings) -> std::io::Result<()> {
 
 pub fn save_to(path: &std::path::Path, settings: &Settings) -> std::io::Result<()> {
     let json = serde_json::to_string_pretty(settings).map_err(std::io::Error::other)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     std::fs::write(path, json)
 }
 
@@ -250,6 +298,13 @@ mod tests {
         let s = Settings::default();
         let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(s, back);
+    }
+
+    #[test]
+    fn each_aircraft_has_its_own_settings_file() {
+        assert_ne!(profile_path("f16"), profile_path("c130j"));
+        assert_ne!(profile_path("f16"), path());
+        assert!(profile_path("f16").parent().unwrap().ends_with("f16"));
     }
 
     #[test]

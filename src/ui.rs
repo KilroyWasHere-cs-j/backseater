@@ -56,12 +56,26 @@ struct App {
     /// Every callout id, sorted. Fixed once the window opens.
     ids: Vec<String>,
     filter: String,
+    /// The aircraft the ids were read for; they are read again when it changes.
+    ids_for: Option<String>,
+    /// Result of the last callout save or load.
+    callout_note: Option<(String, bool)>,
 }
 
 impl App {
     fn new(shared: Arc<Shared>) -> Self {
         let ids = shared.lines().ids();
-        Self { page: Page::Dashboard, settings: SettingsPage::new(), help: HelpPage::new(), shared, ids, filter: String::new() }
+        let ids_for = shared.status().profile.clone();
+        Self {
+            page: Page::Dashboard,
+            settings: SettingsPage::new(),
+            help: HelpPage::new(),
+            shared,
+            ids,
+            filter: String::new(),
+            ids_for,
+            callout_note: None,
+        }
     }
 }
 
@@ -216,7 +230,47 @@ impl App {
         });
     }
 
+    /// Save the callouts to the current aircraft's file, or load them back from it. The file
+    /// is loaded by itself whenever DCS reports that aircraft.
+    fn callout_file_row(&mut self, ui: &mut egui::Ui) {
+        let profile = self.shared.status().profile.clone();
+        let Some(dir) = profile else {
+            ui.label(RichText::new("Each aircraft has its own callout file, loaded when you get in it.").weak().small());
+            return;
+        };
+        let path = crate::ai::lines::path_for(&dir);
+        ui.horizontal(|ui| {
+            if ui.small_button("Save").on_hover_text(format!("Save to {}", path.display())).clicked() {
+                self.callout_note = Some(match self.shared.lines().save(&path) {
+                    Ok(()) => ("Saved".to_owned(), true),
+                    Err(e) => (format!("Could not save: {e}"), false),
+                });
+            }
+            if ui.small_button("Load").on_hover_text(format!("Load from {}", path.display())).clicked() {
+                self.callout_note = Some(match crate::ai::lines::Lines::load_strict(&path) {
+                    Ok(l) => {
+                        self.shared.lines().replace_with(l);
+                        self.ids = self.shared.lines().ids();
+                        ("Loaded".to_owned(), true)
+                    }
+                    Err(e) => (format!("Could not load: {e}"), false),
+                });
+            }
+            if let Some((m, ok)) = &self.callout_note {
+                ui.label(RichText::new(m).color(if *ok { GREEN } else { RED }).small());
+            }
+        });
+        ui.label(RichText::new(format!("File: lines/{dir}/lines.json. Unsaved changes are lost when the aircraft changes.")).weak().small());
+    }
+
     fn callout_list(&mut self, ui: &mut egui::Ui) {
+        // A newly loaded aircraft file can bring its own callout ids.
+        let profile = self.shared.status().profile.clone();
+        if profile != self.ids_for {
+            self.ids = self.shared.lines().ids();
+            self.ids_for = profile;
+            self.callout_note = None;
+        }
         ui.add_space(4.0);
         ui.label(RichText::new("Callouts").strong());
         ui.horizontal(|ui| {
@@ -233,7 +287,7 @@ impl App {
                 }
             }
         });
-        ui.label(RichText::new("Changes last until you close the app. Edit lines.json to keep them.").weak().small());
+        self.callout_file_row(ui);
         ui.separator();
 
         let filter = self.filter.trim().to_lowercase();

@@ -46,7 +46,7 @@ Only one module is searched at a time (the aircraft you are flying, or the one y
 
 ## Settings and files
 
-- `supporting_files/settings.json` holds every threshold and timing. The Settings tab edits it.
+- `supporting_files/settings.json` holds the shared thresholds and timings. Each aircraft can have its own `supporting_files/lines/<aircraft>/settings.json`, which loads automatically when DCS reports that aircraft and is what the Settings tab saves to. An aircraft without one uses the shared file.
 - `supporting_files/lines/<aircraft>/lines.json` holds the wording of each callout.
 - `supporting_files/ptt.json` holds the push-to-talk binding.
 - `supporting_files/module_docs/<aircraft>/` holds the manuals.

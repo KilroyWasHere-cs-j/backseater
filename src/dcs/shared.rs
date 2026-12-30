@@ -39,6 +39,8 @@ pub struct Status {
     /// The push-to-talk key or joystick button.
     pub ptt: crate::dcs::ptt::Binding,
     pub voice: VoiceState,
+    /// The aircraft folder (`f16`, `c130j`) whose settings and callouts are loaded, if known.
+    pub profile: Option<String>,
     /// The manual module picked in the selector; `None` follows the aircraft DCS reports.
     pub module_choice: Option<String>,
     /// The module whose manual is in use now (the choice, or what DCS reported).
@@ -78,6 +80,22 @@ impl Shared {
             bind_requested: AtomicBool::new(false),
             muted: AtomicBool::new(false),
         }
+    }
+
+    /// An aircraft was recognised (or lost): load its settings and callouts from its files.
+    /// With no files of its own, an aircraft uses the shared settings and the default callouts.
+    pub fn activate_aircraft(&self, aircraft: crate::dcs::aircraft::AircraftType) {
+        let dir = aircraft.docs_dir();
+        crate::config::activate(dir);
+        let path = dir.map_or_else(lines::default_path, lines::path_for);
+        let loaded = if path.exists() { Lines::load_strict(&path) } else { Ok(Lines::defaults()) };
+        let loaded = loaded.unwrap_or_else(|e| {
+            eprintln!("could not load callouts: {e}");
+            Lines::defaults()
+        });
+        self.lines().replace_with(loaded);
+        self.status().profile = dir.map(str::to_owned);
+        println!("[profile] {}", aircraft.display_name());
     }
 
     pub fn set_voice(&self, state: VoiceState) {

@@ -32,15 +32,20 @@ pub fn monitor(shared: Arc<Shared>) -> std::io::Result<()> {
         let (shared, speaker) = (Arc::clone(&shared), Arc::clone(&speaker));
         thread::spawn(move || assistant::run(shared, speaker));
     }
+    let mut current_aircraft: Option<AircraftType> = None;
     let mut last_lamps = String::new();
     let mut last_armament = String::new();
 
     loop {
         if tele.is_fresh(crate::config::secs(crate::config::get().app.telemetry_fresh_s)) {
             let t = tele.get();
-            bios.set_aircraft_type(AircraftType::from_dcs_name(
-                t.aircraft.as_deref().unwrap_or(""),
-            ));
+            let aircraft = AircraftType::from_dcs_name(t.aircraft.as_deref().unwrap_or(""));
+            bios.set_aircraft_type(aircraft);
+            // Load this aircraft's settings and callouts the moment it is recognised.
+            if current_aircraft != Some(aircraft) {
+                current_aircraft = Some(aircraft);
+                shared.activate_aircraft(aircraft);
+            }
             {
                 let mut s = shared.status();
                 s.connected = true;

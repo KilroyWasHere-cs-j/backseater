@@ -58,6 +58,11 @@ pub fn default_path() -> PathBuf {
         .join("lines.json")
 }
 
+/// One aircraft's callout file: `lines/<dir>/lines.json`.
+pub fn path_for(dir: &str) -> PathBuf {
+    crate::paths::supporting_files().join("lines").join(dir).join("lines.json")
+}
+
 /// Every callout id, with the line used when `lines.json` has nothing for it.
 pub const DEFAULTS: &[(&str, &str)] = &[
     ("motion_start", "Let's do this. Try not to get us killed."),
@@ -150,6 +155,7 @@ pub struct Lines {
 impl Lines {
     /// Load lines from `path`. Never fails: problems are reported on stderr and the
     /// built-in defaults are used instead.
+    #[cfg(test)]
     pub fn load(path: &Path) -> Self {
         let parsed = std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
@@ -161,6 +167,51 @@ impl Lines {
                 Self::empty()
             }
         }
+    }
+
+    /// Like `load`, but a missing or broken file is an error rather than a fallback.
+    pub fn load_strict(path: &Path) -> Result<Self, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Self::from_json(&text).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// Only the built-in lines, every callout on.
+    pub fn defaults() -> Self {
+        Self::empty()
+    }
+
+    /// Take another set's lines and switches, keeping this one's random state.
+    pub fn replace_with(&mut self, other: Lines) {
+        self.table = other.table;
+        self.disabled = other.disabled;
+        self.last.clear();
+    }
+
+    /// Every callout with its switch and lines, in the form `lines.json` uses.
+    pub fn to_json(&self) -> String {
+        let map: std::collections::BTreeMap<String, serde_json::Value> = self
+            .ids()
+            .into_iter()
+            .map(|id| {
+                let lines = self
+                    .table
+                    .get(&id)
+                    .filter(|v| !v.is_empty())
+                    .cloned()
+                    .unwrap_or_else(|| vec![default_line(&id)]);
+                let entry = serde_json::json!({ "enabled": self.is_enabled(&id), "lines": lines });
+                (id, entry)
+            })
+            .collect();
+        serde_json::to_string_pretty(&map).unwrap_or_default()
+    }
+
+    /// Write every callout's switch and lines to `path`.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(path, self.to_json())
     }
 
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
@@ -259,6 +310,17 @@ mod tests {
         let ids = l.ids();
         assert!(ids.contains(&"x".to_owned()) && ids.contains(&"sink_rate".to_owned()));
         assert!(ids.windows(2).all(|w| w[0] < w[1]), "sorted and without duplicates");
+    }
+
+    #[test]
+    fn saved_lines_load_back_the_same() {
+        let mut l = Lines::from_json(r#"{"x":{"enabled":false,"lines":["a","b"]},"gear":["g"]}"#).unwrap();
+        l.set_enabled("guns", false);
+        let mut back = Lines::from_json(&l.to_json()).unwrap();
+        assert!(!back.is_enabled("x") && !back.is_enabled("guns") && back.is_enabled("gear"));
+        assert_eq!(back.pick("gear"), "g");
+        assert_eq!(back.pick("sink_rate"), "Sink rate.");
+        assert!(["a", "b"].contains(&back.pick("x").as_str()));
     }
 
     #[test]

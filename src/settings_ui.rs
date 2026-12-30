@@ -20,6 +20,8 @@ pub struct SettingsPage {
     /// What was last applied or loaded, to tell whether there are unsaved edits.
     applied: Value,
     message: Option<(String, bool)>,
+    /// The aircraft whose settings are shown; they are read again when it changes.
+    shown_profile: Option<String>,
     /// Result of the last shortcut or pin request, filled in by a background thread.
     launcher: Arc<Mutex<Option<crate::shortcut::Outcome>>>,
     launcher_message: Option<(String, bool)>,
@@ -33,6 +35,7 @@ impl SettingsPage {
             draft: v.clone(),
             applied: v,
             message: None,
+            shown_profile: config::profile(),
             launcher: Arc::new(Mutex::new(None)),
             launcher_message: None,
             launcher_busy: false,
@@ -40,10 +43,28 @@ impl SettingsPage {
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, shared: &Arc<Shared>) {
+        // An aircraft's file is loaded by itself when DCS reports it; show what was loaded.
+        let profile = config::profile();
+        if profile != self.shown_profile {
+            self.shown_profile = profile.clone();
+            self.refresh();
+        }
         let dirty = self.draft != self.applied;
         ui.horizontal(|ui| {
             if ui.add_enabled(dirty, egui::Button::new("Apply and save")).clicked() {
                 self.apply();
+            }
+            if ui.button("Load from file").on_hover_text("Discard edits and read the file again").clicked() {
+                config::reload();
+                self.refresh();
+                self.message = Some(("Loaded".into(), true));
+            }
+            if ui
+                .button("Save as default")
+                .on_hover_text("Also save these as the shared settings, used by aircraft with no file of their own")
+                .clicked()
+            {
+                self.save_default();
             }
             if ui.add_enabled(dirty, egui::Button::new("Revert")).clicked() {
                 self.draft = self.applied.clone();
@@ -60,8 +81,14 @@ impl SettingsPage {
                 ui.label(RichText::new(m).color(if *ok { GREEN } else { RED }));
             }
         });
+        let file = config::active_path();
+        let whose = match &profile {
+            Some(dir) if file.exists() => format!("Settings for {dir}"),
+            Some(dir) => format!("Settings for {dir} (no file yet, using the shared settings until you save)"),
+            None => "Shared settings".to_owned(),
+        };
         ui.label(
-            RichText::new(format!("Saved in {}. Changes apply immediately unless the help says restart.", config::path().display()))
+            RichText::new(format!("{whose}. Saved in {}. Changes apply immediately unless the help says restart.", file.display()))
                 .weak()
                 .small(),
         );
@@ -113,6 +140,24 @@ impl SettingsPage {
             ui.label(RichText::new(m).color(if *ok { GREEN } else { RED }).small());
         }
         ui.add_space(4.0);
+    }
+
+    /// Show the settings now in force, dropping any unsaved edits.
+    fn refresh(&mut self) {
+        let v = to_value(&config::get());
+        self.draft = v.clone();
+        self.applied = v;
+    }
+
+    fn save_default(&mut self) {
+        self.apply();
+        if matches!(self.message, Some((_, false))) {
+            return;
+        }
+        self.message = Some(match config::save_default(&config::get()) {
+            Ok(()) => ("Saved, and as the default".into(), true),
+            Err(e) => (format!("Could not save: {e}"), false),
+        });
     }
 
     fn apply(&mut self) {
