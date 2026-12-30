@@ -155,7 +155,6 @@ pub struct Lines {
 impl Lines {
     /// Load lines from `path`. Never fails: problems are reported on stderr and the
     /// built-in defaults are used instead.
-    #[cfg(test)]
     pub fn load(path: &Path) -> Self {
         let parsed = std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
