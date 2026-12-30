@@ -105,6 +105,12 @@ matched against the manuals for the aircraft you are flying, answered by your lo
 CLI, and spoken back. Answers come only from those manuals; if the answer isn't in them it
 says so. Both question and answer appear in the log.
 
+It remembers the last few questions, so a long procedure is read a few steps at a time: say
+"next" to continue, "repeat" to hear it again, or "start over" to forget the topic. The **Manual**
+list in the window follows the aircraft DCS reports, or lets you pick any module (A-10C, AH-64D and
+F-100D manuals are set up this way); a new module
+is just a new folder of manuals (no callouts or telemetry needed).
+
 ```
 mic --> whisper-rs --> search manuals/<aircraft> --> claude -p --> Piper --> speakers
 ```

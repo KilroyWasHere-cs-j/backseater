@@ -8,10 +8,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::ai::ask;
+use crate::ai::conversation::{self, Conversation};
 use crate::ai::manual::Manual;
+use crate::ai::modules;
 use crate::ai::stt::{self, Recording, SttConfig, Transcriber};
 use crate::ai::tts::Speaker;
-use crate::dcs::aircraft::AircraftType;
 use crate::dcs::ptt::{self, Binding};
 use crate::dcs::shared::{LogEntry, Shared, VoiceState};
 
@@ -29,7 +30,8 @@ pub fn run(shared: Arc<Shared>, speaker: Arc<Speaker>) {
         }
     };
     shared.set_voice(VoiceState::Idle);
-    let mut manual: Option<(AircraftType, Result<Manual, String>)> = None;
+    let mut manual: Option<(Option<String>, Result<Manual, String>)> = None;
+    let mut chat = Conversation::new();
     let mut recording: Option<(Recording, Instant)> = None;
 
     loop {
@@ -40,21 +42,28 @@ pub fn run(shared: Arc<Shared>, speaker: Arc<Speaker>) {
         }
         let pressed = ptt::is_down(binding);
         let held = pressed;
-        let aircraft = current_aircraft(&shared);
+        let module = current_module(&shared);
+        shared.status().module_active = module.clone();
+        if shared.reset_conversation.swap(false, Ordering::Relaxed) {
+            chat.clear();
+            shared.status().voice_note = Some("Starting a fresh conversation".into());
+        }
 
         // Index the manual as soon as we know the aircraft, so the first question is quick.
-        if manual.as_ref().map(|(a, _)| *a) != Some(aircraft) && recording.is_none() && !held {
-            if aircraft.docs_dir().is_some() {
-                shared.set_voice(VoiceState::Indexing);
-                let loaded = Manual::load(aircraft);
-                shared.status().voice_note = match &loaded {
-                    Ok(m) => Some(format!("{}: {} manual passages ready", aircraft.display_name(), m.len())),
-                    Err(e) => Some(format!("Manual not available: {e}")),
-                };
-                manual = Some((aircraft, loaded));
-                shared.set_voice(VoiceState::Idle);
-            } else {
-                manual = Some((aircraft, Err("no manual for this aircraft".into())));
+        if manual.as_ref().map(|(m, _)| m) != Some(&module) && recording.is_none() && !held {
+            match &module {
+                Some(id) => {
+                    shared.set_voice(VoiceState::Indexing);
+                    let name = modules::display_name(id);
+                    let loaded = Manual::load_dir(&crate::ai::manual::docs_root().join(id));
+                    shared.status().voice_note = match &loaded {
+                        Ok(m) => Some(format!("{name}: {} manual passages ready", m.len())),
+                        Err(e) => Some(format!("Manual not available: {e}")),
+                    };
+                    manual = Some((module.clone(), loaded));
+                    shared.set_voice(VoiceState::Idle);
+                }
+                None => manual = Some((None, Err("no manual for this aircraft; pick one in the Manual list".into()))),
             }
         }
 
@@ -79,7 +88,7 @@ pub fn run(shared: Arc<Shared>, speaker: Arc<Speaker>) {
                 if (secs as f64) < crate::config::get().voice.min_secs {
                     shared.set_voice(VoiceState::Idle);
                 } else {
-                    answer(&shared, &speaker, &whisper, aircraft, manual.as_ref().map(|(_, m)| m), &samples);
+                    answer(&shared, &speaker, &whisper, &mut chat, module.as_deref(), manual.as_ref().map(|(_, m)| m), &samples);
                 }
             }
             (false, None) => {}
@@ -94,24 +103,33 @@ fn wait_for_release(binding: Binding) {
     }
 }
 
-fn current_aircraft(shared: &Shared) -> AircraftType {
-    // Testing without DCS: BACKSEATER_AIRCRAFT=f16 (or c130) pretends we are in that aircraft.
+fn current_module(shared: &Shared) -> Option<String> {
+    // The selector wins. Otherwise follow the aircraft DCS reports.
+    if let Some(choice) = shared.status().module_choice.clone() {
+        return Some(choice);
+    }
+    // Testing without DCS: BACKSEATER_AIRCRAFT=f16 (or c130j) pretends we are in that aircraft.
     if let Ok(name) = std::env::var("BACKSEATER_AIRCRAFT") {
-        return AircraftType::from_dcs_name(&name);
+        return modules::detect(&name, &modules::cached());
     }
-    let s = shared.status();
-    if !s.connected {
-        return AircraftType::Unknown;
-    }
-    AircraftType::from_dcs_name(s.telemetry.aircraft.as_deref().unwrap_or(""))
+    let dcs_name = {
+        let s = shared.status();
+        if !s.connected {
+            return None;
+        }
+        s.telemetry.aircraft.clone().unwrap_or_default()
+    };
+    modules::detect(&dcs_name, &modules::cached())
 }
 
 /// Transcribe, search, ask, speak. Every failure is spoken or logged rather than lost.
+#[allow(clippy::too_many_arguments)]
 fn answer(
     shared: &Shared,
     speaker: &Speaker,
     whisper: &Transcriber,
-    aircraft: AircraftType,
+    chat: &mut Conversation,
+    module: Option<&str>,
     manual: Option<&Result<Manual, String>>,
     samples: &[f32],
 ) {
@@ -126,6 +144,11 @@ fn answer(
     };
     log(shared, "you_asked", &format!("You: {question}"), false);
 
+    if conversation::is_reset(&question) {
+        chat.clear();
+        return reply(shared, speaker, "Okay, starting fresh. What is your question?");
+    }
+
     let manual = match manual {
         Some(Ok(m)) => m,
         Some(Err(e)) => return reply(shared, speaker, &format!("I have no manual for this aircraft. {e}")),
@@ -134,16 +157,26 @@ fn answer(
 
     shared.set_voice(VoiceState::Thinking);
     let v = &crate::config::get().voice;
-    let passages = manual.search_balanced(&question, v.passages as usize, v.min_per_document as usize);
+    chat.prepare(module, Duration::from_secs_f64(v.history_minutes.max(0.0) * 60.0));
+    let query = chat.search_query(&question, v.followup_words as usize);
+    let mut wanted = v.passages as usize;
+    if chat.is_follow_up() || conversation::wants_procedure(&question) {
+        wanted += v.followup_extra_passages as usize; // the rest of a long procedure
+    }
+    let passages = manual.search_balanced(&query, wanted, v.min_per_document as usize);
     let sources = describe_sources(&passages);
     println!("[manual] looked at: {sources}");
     shared.status().voice_note = Some(format!("Looked at: {sources}"));
     if passages.is_empty() {
         return reply(shared, speaker, "I could not find that in the manual.");
     }
-    let prompt = ask::build_prompt(aircraft, &question, &passages);
+    let name = module.map(modules::display_name).unwrap_or_default();
+    let prompt = ask::build_prompt(&name, &chat.as_prompt(), &question, &passages);
     match ask::ask_claude(&prompt) {
-        Ok(text) => reply(shared, speaker, &text),
+        Ok(text) => {
+            chat.record(&question, &text, v.history_turns as usize);
+            reply(shared, speaker, &text)
+        }
         Err(e) => fail(shared, &e),
     }
 }

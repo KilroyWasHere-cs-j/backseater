@@ -63,7 +63,38 @@ its icon. To pin it, right-click the shortcut, choose *Show more options*, then 
 Open `supporting_files/lines/<aircraft>/lines.json`. Each callout has an `enabled` flag and a list
 of lines; one is picked at random each time. Edit the lines to change its personality.
 
-## Adding a manual
+## Choosing the manual
 
-Drop a PDF or HTML file into `supporting_files/module_docs/<aircraft>/` (`f16` or `c130j`) and
-restart. It is read once and cached, and rebuilt if the file changes.
+Under "Ask the manual" there is a **Manual** list. **Auto** follows the aircraft DCS reports, so
+the F-16C and C-130J pick their own manuals. Choose a module from the list to ask about it
+without being in it, for example while planning on the ground, or for a module that has manuals
+but no callouts. Your choice is remembered. Switching module starts a fresh conversation.
+
+## Follow-up questions and long procedures
+
+Backseater remembers the last few questions and answers, so you can talk to it naturally:
+
+- A long procedure is read out a few steps at a time. Say **"next"** for the following steps,
+  **"repeat"** to hear the last ones again, or **"go back"**.
+- Short follow-ups such as "and for the other mode?" keep the same topic.
+- Say **"start over"** or **"new topic"**, or click **New conversation**, to forget what you were
+  talking about. It also forgets after 15 minutes of quiet, or when you change the manual.
+
+Settings → Voice questions has the controls: how many turns it remembers, how long, how many
+steps it reads at a time, and how many extra manual passages a follow-up gets. For a very long
+procedure (a full cold start), raise **passages** so more of the manual is in view.
+
+## Adding a manual or a new module
+
+Drop PDF or HTML files into a folder under `supporting_files/module_docs/`, for example
+`supporting_files/module_docs/fa18c/`. The folder appears in the **Manual** list (it may take a
+couple of seconds). It is read once, cached, and re-read if a file changes.
+
+- A module needs only manuals: no callouts or telemetry are involved. Think of it as a person on the
+  ground reading the manual to you.
+- A manual saved as many HTML pages works too: copy the whole folder (sub-folders are searched).
+  Menus and footers are ignored. Pages named index, search, 404, print_page and test are skipped.
+- To set the name shown in the list, put a one-line `name.txt` in the folder. Otherwise the
+  folder name is tidied up (`fa18c_hornet` becomes "FA18C Hornet").
+- In Auto mode, a folder is matched to DCS when its name is the start of the DCS aircraft name,
+  ignoring dashes and underscores (`fa18c` matches `FA-18C_hornet`).

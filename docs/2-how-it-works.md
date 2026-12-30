@@ -38,10 +38,11 @@ when it keys up and a tail when it lets go.
 4. **Ask.** The best passages go to your local `claude` command with a strict instruction: answer
    only from these excerpts, keep it to a few spoken sentences, and say so if the answer is not
    there.
-5. **Speak.** The answer is spoken, and logged in the window. The line under "Ask the manual"
+5. **Remember.** The last few questions and answers are shown to Claude with each new question, and a short follow-up like "next" is searched together with the earlier topic. That is how a long procedure can be read out a few steps at a time.
+6. **Speak.** The answer is spoken, and logged in the window. The line under "Ask the manual"
    lists which documents and pages it looked at.
 
-Only the aircraft you are flying is searched. In the F-16 it never sees the C-130J manual.
+Only one module is searched at a time (the aircraft you are flying, or the one you pick in the Manual list), so the F-16 never sees the C-130J manual.
 
 ## Settings and files
 

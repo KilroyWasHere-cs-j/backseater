@@ -20,8 +20,9 @@ The note under "Ask the manual" says why. Common causes:
 
 - **Missing speech model.** The file named in Settings → Voice questions (default
   `ggml-base.en.bin`) must be in `supporting_files/stt/`.
-- **No manual for this aircraft.** Only the F-16C and C-130J have manuals. Other aircraft get
-  callouts but no manual answers.
+- **No manual for this aircraft.** Pick a module in the **Manual** list, or add a folder of manuals
+  under `supporting_files/module_docs/`. Aircraft without a folder get
+  no manual answers.
 
 ## It hears nothing, or the wrong words
 

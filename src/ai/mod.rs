@@ -1,5 +1,7 @@
 pub mod lines;
 pub mod ask;
+pub mod conversation;
+pub mod modules;
 pub mod manual;
 pub mod model;
 pub mod radio;

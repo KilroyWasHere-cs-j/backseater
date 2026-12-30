@@ -138,6 +138,11 @@ settings! {
         passages: u32 = 8, "How many manual passages are sent to Claude with each question.";
         min_per_document: u32 = 2, "Each manual or guide that matches gets at least this many of those passages, so a big manual cannot crowd out a small one.";
         max_context_chars: u32 = 16000, "Most manual text (characters) sent with a question.";
+        history_turns: u32 = 6, "How many earlier questions and answers Claude is shown, so follow-ups like next or repeat work. 1 turns memory almost off.";
+        history_minutes: f64 = 15.0, "The conversation is forgotten after this long without a question. Saying new topic or start over also forgets it.";
+        followup_words: u32 = 6, "A question this short or shorter counts as a follow-up and is searched together with the earlier topic.";
+        followup_extra_passages: u32 = 4, "Extra manual passages sent for a follow-up, so the rest of a long procedure is in view.";
+        steps_per_reply: u32 = 5, "A long procedure is read out this many steps at a time; say next for more.";
         model: String = "sonnet".to_owned(), "Claude model for answers (an alias like sonnet, opus or haiku, or a full name). The BACKSEATER_MODEL environment variable overrides it.";
         whisper_model: String = "ggml-base.en.bin".to_owned(), "Speech recognition model file in supporting_files/stt. Restart required.";
         whisper_language: String = "en".to_owned(), "Language spoken, as a whisper code (en, de, fr...). Needs a multilingual model for anything but en.";

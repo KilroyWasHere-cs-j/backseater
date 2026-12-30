@@ -39,6 +39,10 @@ pub struct Status {
     /// The push-to-talk key or joystick button.
     pub ptt: crate::dcs::ptt::Binding,
     pub voice: VoiceState,
+    /// The manual module picked in the selector; `None` follows the aircraft DCS reports.
+    pub module_choice: Option<String>,
+    /// The module whose manual is in use now (the choice, or what DCS reported).
+    pub module_active: Option<String>,
     /// Latest voice-question message (readiness or a problem), shown in the window.
     pub voice_note: Option<String>,
     /// Telemetry has arrived from DCS recently.
@@ -57,13 +61,20 @@ pub struct Shared {
     pub muted: AtomicBool,
     /// The window asked to choose a new push-to-talk binding.
     pub bind_requested: AtomicBool,
+    /// The window asked to forget the current question thread.
+    pub reset_conversation: AtomicBool,
 }
 
 impl Shared {
     pub fn new() -> Self {
         Self {
             lines: Mutex::new(Lines::load(&lines::default_path())),
-            status: Mutex::new(Status { ptt: crate::dcs::ptt::load(), ..Default::default() }),
+            status: Mutex::new(Status {
+                ptt: crate::dcs::ptt::load(),
+                module_choice: crate::ai::modules::load_choice(),
+                ..Default::default()
+            }),
+            reset_conversation: AtomicBool::new(false),
             bind_requested: AtomicBool::new(false),
             muted: AtomicBool::new(false),
         }

@@ -25,6 +25,8 @@ pub fn docs_root() -> PathBuf {
 pub struct Passage {
     /// Source document, e.g. "DCS F-16C Viper Guide".
     pub source: String,
+    /// What a search balances on: the top-level folder for a manual split over many pages, else the document.
+    pub group: String,
     /// Where in it, e.g. "page 212" (or "part 14" for documents without pages).
     pub place: String,
     pub text: String,
@@ -47,11 +49,8 @@ impl Manual {
     }
 
     pub fn load_dir(dir: &Path) -> Result<Self, String> {
-        let mut files: Vec<PathBuf> = fs::read_dir(dir)
-            .map_err(|e| format!("cannot read {}: {e}", dir.display()))?
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.is_file() && kind(p).is_some())
-            .collect();
+        let mut files = Vec::new();
+        collect_documents(dir, 0, &mut files);
         files.sort();
         if files.is_empty() {
             return Err(format!("no PDF or HTML manuals in {}", dir.display()));
@@ -61,7 +60,10 @@ impl Manual {
         let mut problems = Vec::new();
         for file in &files {
             match document_text(file) {
-                Ok(text) => passages.extend(split(&source_name(file), &text, file_is_paged(file))),
+                Ok(text) => {
+                    let (source, group) = names(dir, file);
+                    passages.extend(split(&source, &group, &text, file_is_paged(file)));
+                }
                 Err(e) => problems.push(format!("{}: {e}", file.display())),
             }
         }
@@ -124,7 +126,7 @@ impl Manual {
         let mut seen: HashMap<&str, usize> = HashMap::new();
         let mut chosen: Vec<&Passage> = Vec::new();
         for p in &ranked {
-            let count = seen.entry(p.source.as_str()).or_insert(0);
+            let count = seen.entry(p.group.as_str()).or_insert(0);
             if *count < per_source && chosen.len() < n {
                 *count += 1;
                 chosen.push(p);
@@ -162,6 +164,52 @@ fn kind(p: &Path) -> Option<Kind> {
     }
 }
 
+/// Pages that are navigation or scaffolding in an HTML manual, not content.
+const SKIP_PAGES: &[&str] = &["404", "print_page", "search", "test", "procedure_old", "index", "credits"];
+
+/// Every PDF and HTML file under `dir`, looking in sub-folders too (a manual saved as many pages).
+fn collect_documents(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for path in entries.filter_map(|e| e.ok().map(|e| e.path())) {
+        let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if name.starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            if depth < 5 {
+                collect_documents(&path, depth + 1, out);
+            }
+        } else if kind(&path).is_some() {
+            let stem = path.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if depth > 0 && SKIP_PAGES.contains(&stem.as_str()) {
+                continue;
+            }
+            out.push(path);
+        }
+    }
+}
+
+/// Does this folder, or one below it, hold a PDF or HTML file?
+pub fn has_documents(dir: &Path) -> bool {
+    let mut found = Vec::new();
+    collect_documents(dir, 0, &mut found);
+    !found.is_empty()
+}
+
+/// (what to call the document, what to balance searches on). A file in a sub-folder is named by
+/// its path inside the module and grouped by its top-level folder.
+fn names(root: &Path, file: &Path) -> (String, String) {
+    let rel = file.strip_prefix(root).unwrap_or(file);
+    let parts: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    if parts.len() <= 1 {
+        let name = source_name(file);
+        return (name.clone(), name);
+    }
+    let stem = source_name(file);
+    let folders = parts[..parts.len() - 1].join(" > ");
+    (format!("{folders} > {stem}"), parts[0].clone())
+}
+
 fn file_is_paged(p: &Path) -> bool {
     kind(p) == Some(Kind::Pdf)
 }
@@ -173,7 +221,7 @@ fn source_name(p: &Path) -> String {
 /// The document's text, from the cache when it is up to date.
 fn document_text(file: &Path) -> Result<String, String> {
     let cache_dir = file.parent().ok_or("no folder")?.join(".cache");
-    let cache = cache_dir.join(format!("{}.txt", source_name(file)));
+    let cache = cache_dir.join(format!("{}.v2.txt", source_name(file)));
     let mtime = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
     if let (Some(src), Some(cached)) = (mtime(file), mtime(&cache)) {
         if cached >= src {
@@ -235,6 +283,10 @@ pub fn html_to_text(html: &str) -> String {
                 Some("</script>")
             } else if lower.starts_with("<style") {
                 Some("</style>")
+            } else if lower.starts_with("<nav") {
+                Some("</nav>") // the menu repeated on every page of a manual
+            } else if lower.starts_with("<footer") {
+                Some("</footer>")
             } else if rest.starts_with("<!--") {
                 Some("-->")
             } else {
@@ -286,7 +338,7 @@ fn find_ci(haystack: &str, needle: &str) -> Option<usize> {
 }
 
 /// Cut a document into passages. Paged documents (PDF) keep their page numbers.
-fn split(source: &str, text: &str, paged: bool) -> Vec<Passage> {
+fn split(source: &str, group: &str, text: &str, paged: bool) -> Vec<Passage> {
     let mut out = Vec::new();
     let mut part = 0;
     let sections: Vec<(String, &str)> = if paged {
@@ -300,8 +352,9 @@ fn split(source: &str, text: &str, paged: bool) -> Vec<Passage> {
             let place = if paged { label.clone() } else { format!("part {part}") };
             out.push(Passage {
                 source: source.to_owned(),
+                group: group.to_owned(),
                 place,
-                text: chunk,
+                text: if group != source { format!("[{source}]\n{chunk}") } else { chunk },
                 terms: HashMap::new(),
                 len: 0,
             });
@@ -349,6 +402,7 @@ mod tests {
     fn manual() -> Manual {
         Manual::index(split(
             "Guide",
+            "Guide",
             "Landing gear handle: lower the gear below 300 knots.\n\x0cThe INS alignment takes about 4 minutes. Set the knob to NAV.\n\x0cRefuelling uses the receptacle on the spine.",
             true,
         ))
@@ -371,6 +425,12 @@ mod tests {
     fn html_loses_tags_scripts_and_entities() {
         let t = html_to_text("<html><style>p{x:y}</style><body><h1>Gear</h1><p>Speed &lt; 300<b>kt</b></p><script>var a=1;</script></body></html>");
         assert_eq!(t, "Gear\nSpeed < 300 kt");
+    }
+
+    #[test]
+    fn menus_and_footers_are_dropped() {
+        let html = "<nav><ul><li>Startup</li><li>Landing</li></ul></nav><p>Throttle to IDLE.</p><footer>Copyright</footer>";
+        assert_eq!(html_to_text(html), "Throttle to IDLE.");
     }
 
     #[test]
@@ -458,14 +518,47 @@ mod balance_tests {
     fn a_small_guide_is_not_crowded_out() {
         let mut passages = Vec::new();
         for i in 0..20 {
-            passages.extend(split("Big manual", &format!("harm missile {} {} {}", "harm ".repeat(i + 3), "x", "y"), false));
+            passages.extend(split("Big manual", "Big manual", &format!("harm missile {} {} {}", "harm ".repeat(i + 3), "x", "y"), false));
         }
-        passages.extend(split("Small guide", "harm modes quick reference for the pod", false));
+        passages.extend(split("Small guide", "Small guide", "harm modes quick reference for the pod", false));
         let m = Manual::index(passages);
         let plain = m.search("harm", 5);
         assert!(plain.iter().all(|p| p.source == "Big manual"));
         let balanced = m.search_balanced("harm", 5, 2);
         assert!(balanced.iter().any(|p| p.source == "Small guide"));
         assert_eq!(balanced.len(), 5);
+    }
+}
+
+#[cfg(test)]
+mod live_modules {
+    use super::*;
+
+    /// Index every module folder and ask each a question: `cargo test live_modules -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn live_modules() {
+        for (id, q) in [
+            ("a10c", "How do I align the INS?"),
+            ("ah64d", "How do I start the APU?"),
+            ("f100d", "What is the engine start procedure?"),
+            ("ch47f", "How do I start the APU?"),
+            ("p47d", "How do I start the engine?"),
+            ("f4u1d", "What are the engine start steps?"),
+            ("spitfire", "How do I start the engine?"),
+            ("f5e", "How do I do an engine start?"),
+            ("mig29", "How do I start the engines?"),
+            ("mi24p", "How do I start the engines?"),
+            ("uh1h", "How do I start the engine?"),
+            ("f104", "How do I start the engine?"),
+        ] {
+            let t = std::time::Instant::now();
+            let m = Manual::load_dir(&docs_root().join(id)).unwrap();
+            let hits = m.search_balanced(q, 6, 2);
+            println!("\n{id}: {} passages in {:?}; '{q}' ->", m.len(), t.elapsed());
+            for h in hits {
+                println!("   {} [{}]: {}", h.source, h.place, h.text.chars().take(80).collect::<String>().replace('\n', " "));
+            }
+        }
     }
 }
