@@ -9,8 +9,9 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use crate::config::{get as cfg, secs};
-use crate::dcs::checks::{Callout, Check, KT_TO_MS, M_TO_FT, agl_ft, airborne_agl_ft};
+use crate::utils::config::{get as cfg, secs};
+use crate::dcs::checks::{Callout, Check, agl_ft, airborne_agl_ft};
+use crate::utils::units::{KT_TO_MS, M_TO_FT};
 use crate::dcs::telemetry::{Contact, Side, Telemetry};
 
 

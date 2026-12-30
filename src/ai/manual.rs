@@ -19,7 +19,7 @@ const K1: f32 = 1.5;
 const B: f32 = 0.75;
 
 pub fn docs_root() -> PathBuf {
-    crate::paths::supporting_files().join("module_docs")
+    crate::utils::paths::supporting_files().join("module_docs")
 }
 
 pub struct Passage {
@@ -263,7 +263,7 @@ fn pdf_text(file: &Path) -> Result<String, String> {
 
 fn pdftotext_candidates() -> Vec<PathBuf> {
     let mut v = vec![
-        crate::paths::supporting_files().join("pdftotext").join("pdftotext.exe"),
+        crate::utils::paths::supporting_files().join("pdftotext").join("pdftotext.exe"),
         PathBuf::from("pdftotext"),
     ];
     v.push(PathBuf::from(r"C:\Program Files\Git\ucrt64\bin\pdftotext.exe"));

@@ -6,10 +6,10 @@ use eframe::egui::{self, Color32, FontId, RichText, TextFormat, text::LayoutJob}
 
 /// Page title and Markdown, in tab order.
 const PAGES: &[(&str, &str)] = &[
-    ("What it is", include_str!("../docs/1-what-it-is.md")),
-    ("How it works", include_str!("../docs/2-how-it-works.md")),
-    ("How to use it", include_str!("../docs/3-how-to-use.md")),
-    ("Troubleshooting", include_str!("../docs/4-troubleshooting.md")),
+    ("What it is", include_str!("../../docs/1-what-it-is.md")),
+    ("How it works", include_str!("../../docs/2-how-it-works.md")),
+    ("How to use it", include_str!("../../docs/3-how-to-use.md")),
+    ("Troubleshooting", include_str!("../../docs/4-troubleshooting.md")),
 ];
 
 #[derive(Debug, PartialEq)]

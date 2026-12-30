@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::dcs::checks::{Callout, agl_ft};
 use crate::dcs::telemetry::Telemetry;
-use crate::config::{get as cfg, secs};
+use crate::utils::config::{get as cfg, secs};
 
 /// Shortest and longest wait between unprompted comments in the air.
 fn air_wait() -> (Duration, Duration) {

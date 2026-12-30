@@ -6,17 +6,15 @@
 
 use std::time::{Duration, Instant};
 
-use crate::config::{get as cfg, secs};
+use crate::utils::config::{get as cfg, secs};
 use crate::dcs::armament::{Countermeasures, Guns, Ordnance, RwrCheck};
 use crate::dcs::flight::{
     AltitudeCallouts, ApproachSpeed, BankAngle, Flameout, FuelTime, Overspeed, SpeedbrakeOnFinal,
 };
 use crate::dcs::telemetry::Telemetry;
+use crate::utils::units::{KT_TO_MS, M_TO_FT, MS_TO_FPM};
 use crate::dcs::traffic::TrafficCheck;
 
-pub(super) const M_TO_FT: f64 = 3.28084;
-const MS_TO_FPM: f64 = 196.850; // m/s -> ft/min
-pub(super) const KT_TO_MS: f64 = 0.514444;
 
 
 /// Only treat the aircraft as flying above this height, so taxiing never trips checks.
@@ -26,7 +24,7 @@ pub(super) fn airborne_agl_ft() -> f64 {
 
 /// Bingo fuel in kg (the unit DCS reports); the setting is in pounds.
 pub(super) fn bingo_kg() -> f64 {
-    cfg().fuel.bingo_lb / crate::config::LB_PER_KG
+    cfg().fuel.bingo_lb / crate::utils::units::LB_PER_KG
 }
 
 // ---- Common interface --------------------------------------------------------
@@ -337,7 +335,7 @@ impl Check for BingoFuel {
             self.called = true;
             return vec![Callout::normal("bingo_fuel")];
         }
-        if t.fuel_internal > bingo_kg() + cfg().fuel.bingo_rearm_lb / crate::config::LB_PER_KG {
+        if t.fuel_internal > bingo_kg() + cfg().fuel.bingo_rearm_lb / crate::utils::units::LB_PER_KG {
             self.called = false;
         }
         vec![]

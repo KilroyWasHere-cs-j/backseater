@@ -39,7 +39,7 @@ Write-Output $lnk
 
 fn run() -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let icon = crate::paths::supporting_files().join("icon.ico");
+    let icon = crate::utils::paths::supporting_files().join("icon.ico");
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT])
         .env("BACKSEATER_EXE", exe)

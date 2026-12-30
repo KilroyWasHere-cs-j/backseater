@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use crate::dcs::checks::{Callout, Check, Repeater, agl_ft};
 use crate::dcs::telemetry::Telemetry;
-use crate::config::{get as cfg, secs};
+use crate::utils::config::{get as cfg, secs};
 
 
 // ---- Gun ---------------------------------------------------------------------

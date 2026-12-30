@@ -85,7 +85,7 @@ pub fn run(shared: Arc<Shared>, speaker: Arc<Speaker>) {
                 let secs = started.elapsed().as_secs_f32();
                 let level = stt::level(&samples); // logged only; nothing is filtered by loudness
                 println!("[voice] recorded {secs:.1}s, level {level:.4}");
-                if (secs as f64) < crate::config::get().voice.min_secs {
+                if (secs as f64) < crate::utils::config::get().voice.min_secs {
                     shared.set_voice(VoiceState::Idle);
                 } else {
                     answer(&shared, &speaker, &whisper, &mut chat, module.as_deref(), manual.as_ref().map(|(_, m)| m), &samples);
@@ -156,7 +156,7 @@ fn answer(
     };
 
     shared.set_voice(VoiceState::Thinking);
-    let v = &crate::config::get().voice;
+    let v = &crate::utils::config::get().voice;
     chat.prepare(module, Duration::from_secs_f64(v.history_minutes.max(0.0) * 60.0));
     let query = chat.search_query(&question, v.followup_words as usize);
     let mut wanted = v.passages as usize;

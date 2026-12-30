@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use eframe::egui::{self, Color32, RichText};
 use serde_json::{Value, json};
 
-use crate::config::{self, HELP, SECTIONS, Settings};
+use crate::utils::config::{self, HELP, SECTIONS, Settings};
 use crate::dcs::ptt::{self, Binding};
 use crate::dcs::shared::{Shared, VoiceState};
 
@@ -23,7 +23,7 @@ pub struct SettingsPage {
     /// The aircraft whose settings are shown; they are read again when it changes.
     shown_profile: Option<String>,
     /// Result of the last shortcut or pin request, filled in by a background thread.
-    launcher: Arc<Mutex<Option<crate::shortcut::Outcome>>>,
+    launcher: Arc<Mutex<Option<crate::utils::shortcut::Outcome>>>,
     launcher_message: Option<(String, bool)>,
     launcher_busy: bool,
 }
@@ -128,7 +128,7 @@ impl SettingsPage {
                 self.launcher_message = None;
                 let slot = Arc::clone(&self.launcher);
                 std::thread::spawn(move || {
-                    let outcome = crate::shortcut::create_desktop_shortcut();
+                    let outcome = crate::utils::shortcut::create_desktop_shortcut();
                     *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(outcome);
                 });
             }

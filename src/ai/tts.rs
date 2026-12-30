@@ -36,11 +36,11 @@ pub struct TtsConfig {
 impl Default for TtsConfig {
     fn default() -> Self {
         Self {
-            dir: crate::paths::supporting_files().join("tts"),
-            voice: crate::config::get().speech.voice.clone(),
-            length_scale: crate::config::get().speech.length_scale,
-            volume: crate::config::get().speech.volume,
-            radio: crate::config::get().speech.radio,
+            dir: crate::utils::paths::supporting_files().join("tts"),
+            voice: crate::utils::config::get().speech.voice.clone(),
+            length_scale: crate::utils::config::get().speech.length_scale,
+            volume: crate::utils::config::get().speech.volume,
+            radio: crate::utils::config::get().speech.radio,
         }
     }
 }

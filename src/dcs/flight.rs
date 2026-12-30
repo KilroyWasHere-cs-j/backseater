@@ -9,8 +9,9 @@ use std::collections::VecDeque;
 use std::time::Duration;
 use std::time::Instant;
 
-use crate::dcs::checks::{Callout, Check, KT_TO_MS, Repeater, agl_ft, airborne_agl_ft, bingo_kg};
-use crate::config::{get as cfg, secs};
+use crate::utils::units::KT_TO_MS;
+use crate::dcs::checks::{Callout, Check, Repeater, agl_ft, airborne_agl_ft, bingo_kg};
+use crate::utils::config::{get as cfg, secs};
 use crate::dcs::telemetry::Telemetry;
 
 
@@ -20,7 +21,7 @@ fn gear_down(t: &Telemetry) -> bool {
 
 /// Gear down and descending: on approach to land.
 fn on_final(t: &Telemetry) -> bool {
-    gear_down(t) && t.vvi_ms < cfg().landing.descent_fpm * crate::config::FPM_TO_MS
+    gear_down(t) && t.vvi_ms < cfg().landing.descent_fpm * crate::utils::units::FPM_TO_MS
 }
 
 // ---- Radio altitude calls ----------------------------------------------------
@@ -238,7 +239,7 @@ impl Check for FuelTime {
             self.reset();
             return vec![];
         }
-        if self.samples.back().is_some_and(|&(_, last)| fuel > last + cfg().fuel.refuel_jump_lb / crate::config::LB_PER_KG) {
+        if self.samples.back().is_some_and(|&(_, last)| fuel > last + cfg().fuel.refuel_jump_lb / crate::utils::units::LB_PER_KG) {
             self.reset(); // refuelled
         }
         self.samples.push_back((now, fuel));
@@ -252,7 +253,7 @@ impl Check for FuelTime {
             return vec![]; // too little data, or already at bingo (BingoFuel handles that)
         }
         let rate = (oldest_fuel - fuel) / span.as_secs_f64();
-        if rate < cfg().fuel.min_rate_lb_min / 60.0 / crate::config::LB_PER_KG {
+        if rate < cfg().fuel.min_rate_lb_min / 60.0 / crate::utils::units::LB_PER_KG {
             return vec![];
         }
         let minutes = (fuel - bingo_kg()) / rate / 60.0;

@@ -170,12 +170,12 @@ impl Settings {
 
 /// The shared settings file, used when no aircraft has its own.
 pub fn path() -> PathBuf {
-    crate::paths::supporting_files().join("settings.json")
+    crate::utils::paths::supporting_files().join("settings.json")
 }
 
 /// One aircraft's own settings file, next to its callout lines: `lines/<dir>/settings.json`.
 pub fn profile_path(dir: &str) -> PathBuf {
-    crate::paths::supporting_files().join("lines").join(dir).join("settings.json")
+    crate::utils::paths::supporting_files().join("lines").join(dir).join("settings.json")
 }
 
 fn profile_slot() -> &'static RwLock<Option<String>> {
@@ -267,9 +267,6 @@ pub fn secs(s: f64) -> std::time::Duration {
     std::time::Duration::from_secs_f64(if s.is_finite() { s.max(0.0) } else { 0.0 })
 }
 
-pub const KT_TO_MS: f64 = 0.514444;
-pub const LB_PER_KG: f64 = 2.204_62;
-pub const FPM_TO_MS: f64 = 1.0 / 196.85;
 
 #[cfg(test)]
 mod tests {

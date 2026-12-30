@@ -22,8 +22,8 @@ pub struct SttConfig {
 impl Default for SttConfig {
     fn default() -> Self {
         Self {
-            dir: crate::paths::supporting_files().join("stt"),
-            model: crate::config::get().voice.whisper_model.clone(),
+            dir: crate::utils::paths::supporting_files().join("stt"),
+            model: crate::utils::config::get().voice.whisper_model.clone(),
         }
     }
 }
@@ -50,7 +50,7 @@ impl Recording {
         let channels = config.channels() as usize;
         let rate: u32 = config.sample_rate().into();
         let samples = Arc::new(Mutex::new(Vec::<f32>::new()));
-        let limit = rate as usize * crate::config::get().voice.max_record_s as usize;
+        let limit = rate as usize * crate::utils::config::get().voice.max_record_s as usize;
 
         let err_fn = |e| eprintln!("microphone error: {e}");
         let stream = match config.sample_format() {
@@ -157,7 +157,7 @@ impl Transcriber {
     pub fn transcribe(&self, samples: &[f32]) -> Result<String, String> {
         let mut state = self.ctx.create_state().map_err(|e| format!("whisper: {e}"))?;
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-        let language = crate::config::get().voice.whisper_language.clone();
+        let language = crate::utils::config::get().voice.whisper_language.clone();
         params.set_language(Some(&language));
         params.set_initial_prompt(PROMPT);
         params.set_print_special(false);

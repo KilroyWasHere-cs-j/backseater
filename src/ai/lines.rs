@@ -52,7 +52,7 @@ impl Entry {
 
 /// Where the shipped lines live.
 pub fn default_path() -> PathBuf {
-    crate::paths::supporting_files()
+    crate::utils::paths::supporting_files()
         .join("lines")
         .join("f16")
         .join("lines.json")
@@ -60,7 +60,7 @@ pub fn default_path() -> PathBuf {
 
 /// One aircraft's callout file: `lines/<dir>/lines.json`.
 pub fn path_for(dir: &str) -> PathBuf {
-    crate::paths::supporting_files().join("lines").join(dir).join("lines.json")
+    crate::utils::paths::supporting_files().join("lines").join(dir).join("lines.json")
 }
 
 /// Every callout id, with the line used when `lines.json` has nothing for it.

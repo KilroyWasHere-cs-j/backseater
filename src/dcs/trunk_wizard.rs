@@ -37,7 +37,7 @@ pub fn monitor(shared: Arc<Shared>) -> std::io::Result<()> {
     let mut last_armament = String::new();
 
     loop {
-        if tele.is_fresh(crate::config::secs(crate::config::get().app.telemetry_fresh_s)) {
+        if tele.is_fresh(crate::utils::config::secs(crate::utils::config::get().app.telemetry_fresh_s)) {
             let t = tele.get();
             let aircraft = AircraftType::from_dcs_name(t.aircraft.as_deref().unwrap_or(""));
             bios.set_aircraft_type(aircraft);
@@ -75,7 +75,7 @@ pub fn monitor(shared: Arc<Shared>) -> std::io::Result<()> {
             }
             s.connected = false;
         }
-        thread::sleep(Duration::from_millis(u64::from(crate::config::get().app.poll_ms.max(20))));
+        thread::sleep(Duration::from_millis(u64::from(crate::utils::config::get().app.poll_ms.max(20))));
     }
 }
 

@@ -105,7 +105,7 @@ pub fn detect(dcs_name: &str, modules: &[Module]) -> Option<String> {
 }
 
 fn choice_path() -> std::path::PathBuf {
-    crate::paths::supporting_files().join("module.json")
+    crate::utils::paths::supporting_files().join("module.json")
 }
 
 /// The module the user picked in the selector, or `None` for "follow DCS".

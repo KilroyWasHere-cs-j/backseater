@@ -59,7 +59,7 @@ fn key_name(vk: i32) -> String {
 }
 
 fn config_path() -> PathBuf {
-    crate::paths::supporting_files().join("ptt.json")
+    crate::utils::paths::supporting_files().join("ptt.json")
 }
 
 /// The saved binding, or Scroll Lock if there is none.

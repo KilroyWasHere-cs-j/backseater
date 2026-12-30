@@ -86,7 +86,7 @@ impl Shared {
     /// With no files of its own, an aircraft uses the shared settings and the default callouts.
     pub fn activate_aircraft(&self, aircraft: crate::dcs::aircraft::AircraftType) {
         let dir = aircraft.docs_dir();
-        crate::config::activate(dir);
+        crate::utils::config::activate(dir);
         let path = dir.map_or_else(lines::default_path, lines::path_for);
         let loaded = if path.exists() { Lines::load_strict(&path) } else { Ok(Lines::defaults()) };
         let loaded = loaded.unwrap_or_else(|e| {

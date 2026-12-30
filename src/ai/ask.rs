@@ -8,7 +8,7 @@ use super::manual::Passage;
 use crate::ai::stt::hide_window;
 
 fn system() -> String {
-    let steps = crate::config::get().voice.steps_per_reply;
+    let steps = crate::utils::config::get().voice.steps_per_reply;
     format!(
         "You are the backseater: a crew member with the aircraft's manual open, answering the pilot's question out loud. The pilot may be flying or may be on the ground studying; you cannot see or touch the cockpit, so only read out what the manual says. \
 Answer ONLY from the manual excerpts you are given. If they do not contain the answer, say you could not find it \
@@ -23,7 +23,7 @@ Each excerpt is labelled with the document it comes from. If the answer comes fr
 }
 
 pub fn model() -> String {
-    std::env::var("BACKSEATER_MODEL").unwrap_or_else(|_| crate::config::get().voice.model.clone())
+    std::env::var("BACKSEATER_MODEL").unwrap_or_else(|_| crate::utils::config::get().voice.model.clone())
 }
 
 /// The text sent to Claude: the module, earlier turns, the excerpts, then the question.
@@ -31,7 +31,7 @@ pub fn build_prompt(module_name: &str, history: &str, question: &str, passages: 
     let mut p = format!("Aircraft or module: {module_name}\n\n{history}Manual excerpts:\n");
     let mut used = 0;
     for x in passages {
-        if used + x.text.len() > crate::config::get().voice.max_context_chars as usize && used > 0 {
+        if used + x.text.len() > crate::utils::config::get().voice.max_context_chars as usize && used > 0 {
             break;
         }
         used += x.text.len();
