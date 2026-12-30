@@ -3,6 +3,7 @@ mod assistant;
 pub mod aircraft;
 mod armament;
 pub mod bios;
+pub mod ptt;
 mod chatter;
 mod checks;
 mod flight;

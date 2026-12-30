@@ -6,6 +6,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::config::{get as cfg, secs};
 use crate::dcs::armament::{Countermeasures, Guns, Ordnance, RwrCheck};
 use crate::dcs::flight::{
     AltitudeCallouts, ApproachSpeed, BankAngle, Flameout, FuelTime, Overspeed, SpeedbrakeOnFinal,
@@ -17,12 +18,16 @@ pub(super) const M_TO_FT: f64 = 3.28084;
 const MS_TO_FPM: f64 = 196.850; // m/s -> ft/min
 pub(super) const KT_TO_MS: f64 = 0.514444;
 
-/// Below this height above ground the aircraft is on the runway or in the flare.
-const MIN_AGL_FT: f64 = 15.0;
-/// Above this height above ground a high descent rate is normal.
-const MAX_SINK_AGL_FT: f64 = 2500.0;
+
 /// Only treat the aircraft as flying above this height, so taxiing never trips checks.
-pub(super) const AIRBORNE_AGL_FT: f64 = 50.0;
+pub(super) fn airborne_agl_ft() -> f64 {
+    cfg().flight.airborne_agl_ft
+}
+
+/// Bingo fuel in kg (the unit DCS reports); the setting is in pounds.
+pub(super) fn bingo_kg() -> f64 {
+    cfg().fuel.bingo_lb / crate::config::LB_PER_KG
+}
 
 // ---- Common interface --------------------------------------------------------
 
@@ -90,12 +95,12 @@ pub fn default_checks() -> Vec<Box<dyn Check>> {
 
 /// Speaks while a condition holds, at most once per `interval`; resets when it clears.
 pub(super) struct Repeater {
-    interval: Duration,
+    interval: fn() -> Duration,
     last: Option<Instant>,
 }
 
 impl Repeater {
-    pub(super) fn new(interval: Duration) -> Self {
+    pub(super) fn new(interval: fn() -> Duration) -> Self {
         Self { interval, last: None }
     }
 
@@ -104,7 +109,8 @@ impl Repeater {
             self.last = None;
             return false;
         }
-        let due = self.last.is_none_or(|at| now.duration_since(at) >= self.interval);
+        let interval = (self.interval)();
+        let due = self.last.is_none_or(|at| now.duration_since(at) >= interval);
         if due {
             self.last = Some(now);
         }
@@ -132,7 +138,7 @@ pub struct MotionDetector {
 }
 
 impl MotionDetector {
-    const HOLD: Duration = Duration::from_secs(1);
+
 
     pub fn new() -> Self {
         Self { state: Motion::Stationary, since: Instant::now() }
@@ -140,10 +146,11 @@ impl MotionDetector {
 
     /// Returns true on the tick where Stationary -> Moving forward is confirmed.
     fn moved_off(&mut self, t: &Telemetry, now: Instant) -> bool {
-        let on_ground = t.alt_agl_m < 5.0; // tune for the F-16's gear height
+        let m = &cfg().motion;
+        let on_ground = t.alt_agl_m * M_TO_FT < m.ground_agl_ft;
         let want = match self.state {
-            Motion::Stationary if on_ground && t.fwd_ms > 2.0 => Motion::Moving,
-            Motion::Moving if t.gs_ms < 0.5 => Motion::Stationary,
+            Motion::Stationary if on_ground && t.fwd_ms > m.moving_fwd_kt * KT_TO_MS => Motion::Moving,
+            Motion::Moving if t.gs_ms < m.stopped_gs_kt * KT_TO_MS => Motion::Stationary,
             s => s,
         };
         if want == self.state {
@@ -151,7 +158,7 @@ impl MotionDetector {
             return false;
         }
         // The candidate change must persist before it is believed.
-        if now.duration_since(self.since) >= Self::HOLD {
+        if now.duration_since(self.since) >= secs(cfg().motion.hold_s) {
             self.state = want;
             self.since = now;
             return want == Motion::Moving;
@@ -172,10 +179,6 @@ impl Check for MotionDetector {
 
 // ---- Sink rate ---------------------------------------------------------------
 
-/// Pull up once the descent rate is this many times the "sink rate" limit.
-const PULL_UP_FACTOR: f64 = 1.5;
-const SINK_REPEAT: Duration = Duration::from_secs(3);
-const PULL_UP_REPEAT: Duration = Duration::from_millis(1500);
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum SinkLevel {
@@ -187,18 +190,19 @@ pub enum SinkLevel {
 /// Descent rate (ft/min) that triggers "sink rate" at a given height above ground.
 /// Loosely follows a GPWS mode-1 envelope: tight near the ground, relaxed higher up.
 pub fn sink_limit_fpm(agl_ft: f64) -> f64 {
-    1500.0 + 1.4 * agl_ft.clamp(0.0, MAX_SINK_AGL_FT)
+    let s = cfg();
+    s.sink.base_fpm + s.sink.slope_fpm_per_ft * agl_ft.clamp(0.0, s.sink.max_sink_agl_ft)
 }
 
 /// Classify the current descent. `vvi_ms` is vertical speed, positive up.
 pub fn classify_sink(vvi_ms: f64, agl_m: f64) -> SinkLevel {
     let agl_ft = agl_m * M_TO_FT;
-    if !(MIN_AGL_FT..=MAX_SINK_AGL_FT).contains(&agl_ft) {
+    if !(cfg().sink.min_agl_ft..=cfg().sink.max_sink_agl_ft).contains(&agl_ft) {
         return SinkLevel::Ok;
     }
     let descent_fpm = -vvi_ms * MS_TO_FPM;
     let limit = sink_limit_fpm(agl_ft);
-    if descent_fpm > limit * PULL_UP_FACTOR {
+    if descent_fpm > limit * cfg().sink.pull_up_factor {
         SinkLevel::PullUp
     } else if descent_fpm > limit {
         SinkLevel::Sink
@@ -225,7 +229,7 @@ impl Check for SinkRateMonitor {
             self.last = None;
             return vec![];
         }
-        let repeat = if level == SinkLevel::PullUp { PULL_UP_REPEAT } else { SINK_REPEAT };
+        let repeat = if level == SinkLevel::PullUp { secs(cfg().sink.pull_up_repeat_s) } else { secs(cfg().sink.sink_repeat_s) };
         let due = match self.last {
             None => true,
             Some((prev, at)) => {
@@ -246,23 +250,20 @@ impl Check for SinkRateMonitor {
 
 // ---- Gear --------------------------------------------------------------------
 
-/// Gear warning: gear not down, below this height, slower than this, and descending.
-const GEAR_MAX_AGL_FT: f64 = 800.0;
-const GEAR_MAX_IAS_MS: f64 = 200.0 * KT_TO_MS;
 
 pub struct GearCheck(Repeater);
 
 impl GearCheck {
     pub fn new() -> Self {
-        Self(Repeater::new(Duration::from_secs(4)))
+        Self(Repeater::new(|| secs(cfg().landing.gear_warn_repeat_s)))
     }
 }
 
 impl Check for GearCheck {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
-        let gear_up_low = t.gear < 0.9
-            && (MIN_AGL_FT..GEAR_MAX_AGL_FT).contains(&agl_ft(t))
-            && t.ias_ms < GEAR_MAX_IAS_MS
+        let gear_up_low = t.gear < cfg().landing.gear_down
+            && (cfg().sink.min_agl_ft..cfg().landing.gear_warn_max_agl_ft).contains(&agl_ft(t))
+            && t.ias_ms < (cfg().landing.gear_warn_max_ias_kt * KT_TO_MS)
             && t.vvi_ms < 0.0;
         if self.0.tick(gear_up_low, now) {
             vec![Callout::urgent("gear")]
@@ -274,20 +275,18 @@ impl Check for GearCheck {
 
 // ---- Over-G ------------------------------------------------------------------
 
-/// F-16 structural limit is 9 G; call it out just before.
-const OVER_G: f64 = 8.5;
 
 pub struct OverG(Repeater);
 
 impl OverG {
     pub fn new() -> Self {
-        Self(Repeater::new(Duration::from_secs(5)))
+        Self(Repeater::new(|| secs(cfg().flight.over_g_repeat_s)))
     }
 }
 
 impl Check for OverG {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
-        if self.0.tick(t.g > OVER_G, now) {
+        if self.0.tick(t.g > cfg().flight.over_g, now) {
             vec![Callout::normal("over_g")]
         } else {
             vec![]
@@ -297,20 +296,18 @@ impl Check for OverG {
 
 // ---- High angle of attack ----------------------------------------------------
 
-/// Airborne angle of attack above which we speak up (F-16 limiter is ~25 deg).
-const HIGH_AOA_DEG: f64 = 20.0;
 
 pub struct HighAoa(Repeater);
 
 impl HighAoa {
     pub fn new() -> Self {
-        Self(Repeater::new(Duration::from_secs(4)))
+        Self(Repeater::new(|| secs(cfg().flight.high_aoa_repeat_s)))
     }
 }
 
 impl Check for HighAoa {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
-        let active = agl_ft(t) > AIRBORNE_AGL_FT && t.aoa_deg > HIGH_AOA_DEG;
+        let active = agl_ft(t) > airborne_agl_ft() && t.aoa_deg > cfg().flight.high_aoa_deg;
         if self.0.tick(active, now) {
             vec![Callout::urgent("high_aoa")]
         } else {
@@ -321,9 +318,6 @@ impl Check for HighAoa {
 
 // ---- Bingo fuel --------------------------------------------------------------
 
-/// Bingo fuel in kg (about 2000 lb). Re-arms once fuel is this much above bingo.
-pub(super) const BINGO_KG: f64 = 900.0;
-const BINGO_REARM_KG: f64 = 150.0;
 
 pub struct BingoFuel {
     called: bool,
@@ -339,11 +333,11 @@ impl Check for BingoFuel {
     fn update(&mut self, t: &Telemetry, _now: Instant) -> Vec<Callout> {
         // A reading of 0 means no data, so ignore it.
         let fuel_known = t.fuel_internal > 1.0;
-        if fuel_known && agl_ft(t) > AIRBORNE_AGL_FT && t.fuel_internal < BINGO_KG && !self.called {
+        if fuel_known && agl_ft(t) > airborne_agl_ft() && t.fuel_internal < bingo_kg() && !self.called {
             self.called = true;
             return vec![Callout::normal("bingo_fuel")];
         }
-        if t.fuel_internal > BINGO_KG + BINGO_REARM_KG {
+        if t.fuel_internal > bingo_kg() + cfg().fuel.bingo_rearm_lb / crate::config::LB_PER_KG {
             self.called = false;
         }
         vec![]
@@ -352,14 +346,6 @@ impl Check for BingoFuel {
 
 // ---- Warning lamps (telelight and caution panels) ----------------------------
 
-/// A lamp counts as lit above this cockpit argument value.
-const LAMP_ON: f64 = 0.5;
-/// This many lamps lit at once is a lamp test or power-up, not real failures.
-const LAMP_TEST_COUNT: usize = 6;
-/// A lamp must stay lit this long before we call it, to ignore flicker.
-const LAMP_DEBOUNCE: Duration = Duration::from_secs(1);
-/// A lit lamp is called out when it comes on, then again at this interval until it clears.
-const LAMP_REMIND: Duration = Duration::from_secs(45);
 
 /// One lamp: its name in the exported `lamps` map, what to say (just the light's name,
 /// looked up as `lamp_<name>` in lines.json), and when it matters.
@@ -431,7 +417,7 @@ impl LampCheck {
     pub fn new() -> Self {
         let states = LAMPS
             .iter()
-            .map(|_| LampState { lit_since: None, repeater: Repeater::new(LAMP_REMIND) })
+            .map(|_| LampState { lit_since: None, repeater: Repeater::new(|| secs(cfg().lamps.remind_s)) })
             .collect();
         Self { states }
     }
@@ -439,14 +425,14 @@ impl LampCheck {
 
 impl Check for LampCheck {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
-        let lit: Vec<bool> = LAMPS.iter().map(|l| t.lamp(l.name) > LAMP_ON).collect();
-        let lamp_test = lit.iter().filter(|&&on| on).count() >= LAMP_TEST_COUNT;
-        let airborne = agl_ft(t) > AIRBORNE_AGL_FT;
+        let lit: Vec<bool> = LAMPS.iter().map(|l| t.lamp(l.name) > cfg().lamps.lit_above).collect();
+        let lamp_test = lit.iter().filter(|&&on| on).count() >= (cfg().lamps.test_count as usize);
+        let airborne = agl_ft(t) > airborne_agl_ft();
 
         let mut out = Vec::new();
         for ((lamp, state), on) in LAMPS.iter().zip(&mut self.states).zip(lit) {
             state.lit_since = (on && !lamp_test).then(|| state.lit_since.unwrap_or(now));
-            let steady = state.lit_since.is_some_and(|s| now.duration_since(s) >= LAMP_DEBOUNCE);
+            let steady = state.lit_since.is_some_and(|s| now.duration_since(s) >= secs(cfg().lamps.debounce_s));
             let active = steady && (airborne || !lamp.airborne_only);
             if state.repeater.tick(active, now) {
                 out.push(lamp.callout.clone());
@@ -595,7 +581,7 @@ mod tests {
         let mut c = BingoFuel::new();
         let now = Instant::now();
         let fuel = |kg| Telemetry { fuel_internal: kg, ..flying() };
-        assert_eq!(texts(&c.update(&fuel(905.0), now)), Vec::<&str>::new()); // still above
+        assert_eq!(texts(&c.update(&fuel(915.0), now)), Vec::<&str>::new()); // still above (bingo is 2000 lb = 907 kg)
         assert_eq!(texts(&c.update(&fuel(899.0), now + SECOND)), ["bingo_fuel"]);
         // Gauge noise and sloshing across the line (but nowhere near a refuel).
         for (i, kg) in [903.0, 897.0, 912.0, 895.0, 930.0, 890.0].into_iter().enumerate() {

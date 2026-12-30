@@ -28,12 +28,16 @@ pub enum VoiceState {
     /// Reading the manuals for the current aircraft.
     Indexing,
     Listening,
+    /// Waiting for the user to press the key or button to bind.
+    Binding,
     Transcribing,
     Thinking,
 }
 
 #[derive(Default)]
 pub struct Status {
+    /// The push-to-talk key or joystick button.
+    pub ptt: crate::dcs::ptt::Binding,
     pub voice: VoiceState,
     /// Latest voice-question message (readiness or a problem), shown in the window.
     pub voice_note: Option<String>,
@@ -51,17 +55,17 @@ pub struct Shared {
     pub status: Mutex<Status>,
     /// When set, callouts are logged but not spoken.
     pub muted: AtomicBool,
-    /// The window's talk button is being held (same as the push-to-talk key).
-    pub ptt_button: AtomicBool,
+    /// The window asked to choose a new push-to-talk binding.
+    pub bind_requested: AtomicBool,
 }
 
 impl Shared {
     pub fn new() -> Self {
         Self {
             lines: Mutex::new(Lines::load(&lines::default_path())),
-            status: Mutex::new(Status::default()),
+            status: Mutex::new(Status { ptt: crate::dcs::ptt::load(), ..Default::default() }),
+            bind_requested: AtomicBool::new(false),
             muted: AtomicBool::new(false),
-            ptt_button: AtomicBool::new(false),
         }
     }
 

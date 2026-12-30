@@ -13,20 +13,26 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::dcs::checks::{Callout, agl_ft};
 use crate::dcs::telemetry::Telemetry;
+use crate::config::{get as cfg, secs};
 
-/// Random wait between comments while cruising.
-const AIR_WAIT: (Duration, Duration) = (Duration::from_secs(180), Duration::from_secs(480));
-/// Random wait between comments while parked with the engine running.
-const GROUND_WAIT: (Duration, Duration) = (Duration::from_secs(120), Duration::from_secs(300));
-/// A comment waits until this long has passed since anything was last said.
-const QUIET_AFTER: Duration = Duration::from_secs(30);
+/// Shortest and longest wait between unprompted comments in the air.
+fn air_wait() -> (Duration, Duration) {
+    let c = &cfg().chatter;
+    (secs(c.air_wait_min_s), secs(c.air_wait_max_s))
+}
 
-/// Cruising: well above the ground, wings roughly level, light on the controls.
-const CALM_MIN_AGL_FT: f64 = 1500.0;
-const CALM_MAX_BANK_DEG: f64 = 45.0;
-const CALM_MAX_G: f64 = 2.5;
-/// A lamp above this value is lit (same threshold as the lamp check).
-const LAMP_LIT: f64 = 0.5;
+/// Shortest and longest wait between unprompted comments on the ground.
+fn ground_wait() -> (Duration, Duration) {
+    let c = &cfg().chatter;
+    (secs(c.ground_wait_min_s), secs(c.ground_wait_max_s))
+}
+
+/// Stay quiet this long after any callout.
+fn quiet_after() -> Duration {
+    secs(cfg().chatter.quiet_after_s)
+}
+
+
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
@@ -37,8 +43,8 @@ enum Phase {
 impl Phase {
     fn wait(self) -> (Duration, Duration) {
         match self {
-            Phase::Air => AIR_WAIT,
-            Phase::Ground => GROUND_WAIT,
+            Phase::Air => air_wait(),
+            Phase::Ground => ground_wait(),
         }
     }
 
@@ -53,11 +59,11 @@ impl Phase {
 /// Calm enough to chat in the air? No lamps lit, no radar threat, gear up, level, high.
 fn calm_in_air(t: &Telemetry) -> bool {
     let rwr = t.rwr.unwrap_or_default();
-    let lamp_lit = t.lamps.as_ref().is_some_and(|l| l.values().any(|&v| v > LAMP_LIT));
-    agl_ft(t) > CALM_MIN_AGL_FT
+    let lamp_lit = t.lamps.as_ref().is_some_and(|l| l.values().any(|&v| v > cfg().lamps.lit_above));
+    agl_ft(t) > cfg().chatter.calm_min_agl_ft
         && t.gear < 0.1
-        && t.bank_deg.abs() < CALM_MAX_BANK_DEG
-        && t.g < CALM_MAX_G
+        && t.bank_deg.abs() < cfg().chatter.calm_max_bank_deg
+        && t.g < cfg().chatter.calm_max_g
         && rwr.lock <= 0.0
         && rwr.missile <= 0.0
         && !lamp_lit
@@ -130,7 +136,7 @@ impl Chatter {
                 return None;
             }
         };
-        let hushed = self.last_activity.is_some_and(|a| now.duration_since(a) < QUIET_AFTER);
+        let hushed = self.last_activity.is_some_and(|a| now.duration_since(a) < quiet_after());
         if now < due_at || hushed {
             return None;
         }
@@ -256,7 +262,7 @@ mod tests {
         let last = due + 19;
         let said = run(&mut c, &cruising(), start, last + 1, last + 1 + 60);
         assert_eq!(said.len(), 1);
-        assert!(said[0].0 >= last + QUIET_AFTER.as_secs(), "spoke too soon: {said:?}");
+        assert!(said[0].0 >= last + quiet_after().as_secs(), "spoke too soon: {said:?}");
     }
 
     #[test]

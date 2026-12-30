@@ -12,31 +12,10 @@ use crate::ai::manual::Manual;
 use crate::ai::stt::{self, Recording, SttConfig, Transcriber};
 use crate::ai::tts::Speaker;
 use crate::dcs::aircraft::AircraftType;
+use crate::dcs::ptt::{self, Binding};
 use crate::dcs::shared::{LogEntry, Shared, VoiceState};
 
-/// Hold this key anywhere in Windows to talk (Scroll Lock). Not bound in DCS by default.
-pub const PTT_VIRTUAL_KEY: i32 = 0x91;
-/// Recordings shorter than this are taps, not questions.
-const MIN_SECS: f32 = 0.4;
-/// Quieter than this (RMS) is silence.
-const MIN_LEVEL: f32 = 0.003;
-/// How many manual passages go to Claude.
-const PASSAGES: usize = 8;
 
-#[cfg(windows)]
-fn key_down(vk: i32) -> bool {
-    #[link(name = "user32")]
-    unsafe extern "system" {
-        fn GetAsyncKeyState(vk: i32) -> i16;
-    }
-    // SAFETY: plain Win32 call with an integer argument.
-    unsafe { GetAsyncKeyState(vk) < 0 }
-}
-
-#[cfg(not(windows))]
-fn key_down(_vk: i32) -> bool {
-    false
-}
 
 /// Run forever on its own thread.
 pub fn run(shared: Arc<Shared>, speaker: Arc<Speaker>) {
@@ -54,7 +33,13 @@ pub fn run(shared: Arc<Shared>, speaker: Arc<Speaker>) {
     let mut recording: Option<(Recording, Instant)> = None;
 
     loop {
-        let held = key_down(PTT_VIRTUAL_KEY) || shared.ptt_button.load(Ordering::Relaxed);
+        let binding = shared.status().ptt;
+        if shared.bind_requested.swap(false, Ordering::Relaxed) && recording.is_none() {
+            capture_binding(&shared);
+            continue;
+        }
+        let pressed = ptt::is_down(binding);
+        let held = pressed;
         let aircraft = current_aircraft(&shared);
 
         // Index the manual as soon as we know the aircraft, so the first question is quick.
@@ -82,14 +67,16 @@ pub fn run(shared: Arc<Shared>, speaker: Arc<Speaker>) {
                 }
                 Err(e) => {
                     shared.status().voice_note = Some(e);
-                    wait_for_release(&shared);
+                    wait_for_release(binding);
                 }
             },
             (true, Some(r)) => recording = Some(r),
             (false, Some((r, started))) => {
                 let samples = r.finish();
                 let secs = started.elapsed().as_secs_f32();
-                if secs < MIN_SECS || stt::level(&samples) < MIN_LEVEL {
+                let level = stt::level(&samples); // logged only; nothing is filtered by loudness
+                println!("[voice] recorded {secs:.1}s, level {level:.4}");
+                if (secs as f64) < crate::config::get().voice.min_secs {
                     shared.set_voice(VoiceState::Idle);
                 } else {
                     answer(&shared, &speaker, &whisper, aircraft, manual.as_ref().map(|(_, m)| m), &samples);
@@ -101,13 +88,17 @@ pub fn run(shared: Arc<Shared>, speaker: Arc<Speaker>) {
     }
 }
 
-fn wait_for_release(shared: &Shared) {
-    while key_down(PTT_VIRTUAL_KEY) || shared.ptt_button.load(Ordering::Relaxed) {
+fn wait_for_release(binding: Binding) {
+    while ptt::is_down(binding) {
         thread::sleep(Duration::from_millis(100));
     }
 }
 
 fn current_aircraft(shared: &Shared) -> AircraftType {
+    // Testing without DCS: BACKSEATER_AIRCRAFT=f16 (or c130) pretends we are in that aircraft.
+    if let Ok(name) = std::env::var("BACKSEATER_AIRCRAFT") {
+        return AircraftType::from_dcs_name(&name);
+    }
     let s = shared.status();
     if !s.connected {
         return AircraftType::Unknown;
@@ -127,7 +118,10 @@ fn answer(
     shared.set_voice(VoiceState::Transcribing);
     let question = match whisper.transcribe(samples) {
         Ok(q) if !q.is_empty() => q,
-        Ok(_) => return shared.set_voice(VoiceState::Idle),
+        Ok(_) => {
+            shared.status().voice_note = Some("Could not make out any words; try again, a bit louder".into());
+            return shared.set_voice(VoiceState::Idle);
+        }
         Err(e) => return fail(shared, &e),
     };
     log(shared, "you_asked", &format!("You: {question}"), false);
@@ -139,7 +133,7 @@ fn answer(
     };
 
     shared.set_voice(VoiceState::Thinking);
-    let passages = manual.search(&question, PASSAGES);
+    let passages = manual.search(&question, crate::config::get().voice.passages as usize);
     if passages.is_empty() {
         return reply(shared, speaker, "I could not find that in the manual.");
     }
@@ -168,4 +162,36 @@ fn fail(shared: &Shared, error: &str) {
 
 fn log(shared: &Shared, id: &str, text: &str, muted: bool) {
     shared.push_log(LogEntry { at: Instant::now(), id: id.into(), text: text.into(), urgent: false, muted });
+}
+
+/// How long to wait for a key or button when the user is choosing a binding.
+const BIND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Wait for the user to press a key or joystick button and make it the push-to-talk binding.
+/// Anything already held when this starts is ignored; Escape (or ten seconds) cancels.
+fn capture_binding(shared: &Shared) {
+    shared.set_voice(VoiceState::Binding);
+    let held_at_start = ptt::all_down();
+    let started = Instant::now();
+    let note = loop {
+        if ptt::escape_down() {
+            break "Binding cancelled".to_owned();
+        }
+        if let Some(b) = ptt::all_down().into_iter().find(|b| !held_at_start.contains(b)) {
+            shared.status().ptt = b;
+            ptt::save(b);
+            break format!("Push-to-talk is now {b}");
+        }
+        if started.elapsed() > BIND_TIMEOUT {
+            break "Binding timed out".to_owned();
+        }
+        thread::sleep(Duration::from_millis(30));
+    };
+    shared.status().voice_note = Some(note);
+    // Don't let the binding press start a recording.
+    let b = shared.status().ptt;
+    while ptt::is_down(b) {
+        thread::sleep(Duration::from_millis(50));
+    }
+    shared.set_voice(VoiceState::Idle);
 }

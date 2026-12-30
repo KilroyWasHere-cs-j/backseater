@@ -37,10 +37,10 @@ impl Default for TtsConfig {
     fn default() -> Self {
         Self {
             dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("supporting_files").join("tts"),
-            voice: "en_US-ryan-high".into(),
-            length_scale: 0.95,
-            volume: 0.8,
-            radio: true,
+            voice: crate::config::get().speech.voice.clone(),
+            length_scale: crate::config::get().speech.length_scale,
+            volume: crate::config::get().speech.volume,
+            radio: crate::config::get().speech.radio,
         }
     }
 }

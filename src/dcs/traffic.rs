@@ -1,30 +1,18 @@
 //! Traffic callouts: "Traffic F-16C, at two seven zero for 5, 12 thousand, is friendly."
 //!
 //! The exporter sends nearby aircraft from the sim's ground truth. Friendly and neutral
-//! aircraft are called every [`FRIEND_EVERY`]. Hostiles are only called while within
-//! [`HOSTILE_MAX_NM`] (about visual range, since he has no radar picture to justify
-//! knowing about anything further out), and then every [`HOSTILE_EVERY`].
+//! aircraft are called every [`secs(cfg().traffic.friend_every_s)`]. Hostiles are only called while within
+//! [`cfg().traffic.hostile_max_nm`] (about visual range, since he has no radar picture to justify
+//! knowing about anything further out), and then every [`secs(cfg().traffic.hostile_every_s)`].
 //! Parked and taxiing aircraft are ignored, and nothing is said while we are on the ground.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use crate::dcs::checks::{AIRBORNE_AGL_FT, Callout, Check, M_TO_FT, agl_ft};
+use crate::config::{get as cfg, secs};
+use crate::dcs::checks::{Callout, Check, KT_TO_MS, M_TO_FT, agl_ft, airborne_agl_ft};
 use crate::dcs::telemetry::{Contact, Side, Telemetry};
 
-const FRIEND_EVERY: Duration = Duration::from_secs(45);
-const HOSTILE_EVERY: Duration = Duration::from_secs(20);
-/// Hostiles are only reported inside this range.
-const HOSTILE_MAX_NM: f64 = 10.0;
-/// Friendly and neutral aircraft are only reported inside this range.
-const FRIEND_MAX_NM: f64 = 20.0;
-/// Slower contacts are parked or taxiing, not traffic.
-const MIN_GS_MS: f64 = 10.0;
-/// Only aircraft at least this high above the ground are called; anything lower is
-/// ground traffic or hugging the deck.
-const MIN_CONTACT_AGL_FT: f64 = 500.0;
-/// Minimum gap between any two traffic calls, so a flight of four isn't read out at once.
-const MIN_GAP: Duration = Duration::from_secs(4);
 
 const EARTH_RADIUS_M: f64 = 6_371_000.0;
 const M_PER_NM: f64 = 1852.0;
@@ -46,10 +34,10 @@ impl Check for TrafficCheck {
         // Forget contacts that are gone, so they are called afresh if they come back.
         self.last.retain(|id, _| t.contacts.iter().any(|c| &c.id == id));
 
-        if agl_ft(t) < AIRBORNE_AGL_FT {
+        if agl_ft(t) < airborne_agl_ft() {
             return Vec::new();
         }
-        if self.last_any.is_some_and(|at| now.duration_since(at) < MIN_GAP) {
+        if self.last_any.is_some_and(|at| now.duration_since(at) < secs(cfg().traffic.min_gap_s)) {
             return Vec::new();
         }
 
@@ -57,8 +45,8 @@ impl Check for TrafficCheck {
         let due = t
             .contacts
             .iter()
-            .filter(|c| c.gs >= MIN_GS_MS)
-            .filter(|c| contact_agl_ft(t, c) >= MIN_CONTACT_AGL_FT)
+            .filter(|c| c.gs >= cfg().traffic.min_gs_kt * KT_TO_MS)
+            .filter(|c| contact_agl_ft(t, c) >= cfg().traffic.min_contact_agl_ft)
             .map(|c| (c, range_nm(t, c)))
             .filter(|(c, nm)| *nm <= max_nm(c.side))
             .filter(|(c, _)| {
@@ -81,11 +69,11 @@ impl Check for TrafficCheck {
 }
 
 fn every(side: Side) -> Duration {
-    if side == Side::Hostile { HOSTILE_EVERY } else { FRIEND_EVERY }
+    if side == Side::Hostile { secs(cfg().traffic.hostile_every_s) } else { secs(cfg().traffic.friend_every_s) }
 }
 
 fn max_nm(side: Side) -> f64 {
-    if side == Side::Hostile { HOSTILE_MAX_NM } else { FRIEND_MAX_NM }
+    if side == Side::Hostile { cfg().traffic.hostile_max_nm } else { cfg().traffic.friend_max_nm }
 }
 
 /// Height of a contact above the ground, feet. Uses the exporter's terrain lookup; if

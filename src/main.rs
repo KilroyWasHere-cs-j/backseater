@@ -5,6 +5,8 @@ use crate::dcs::shared::Shared;
 use crate::dcs::trunk_wizard::monitor;
 
 mod ai;
+mod config;
+mod settings_ui;
 mod dcs;
 mod ui;
 

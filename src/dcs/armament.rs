@@ -4,19 +4,17 @@
 //! rounds going down means the gun is firing, the weapon count going down means
 //! something was released. Counts going up (rearm) just reset the baseline.
 
-use std::time::{Duration, Instant};
+#[cfg(test)]
+use std::time::Duration;
+use std::time::Instant;
 
 use crate::dcs::checks::{Callout, Check, Repeater, agl_ft};
 use crate::dcs::telemetry::Telemetry;
+use crate::config::{get as cfg, secs};
 
-/// Ordnance only counts as used above this height, so spawning or rearming on the
-/// ramp (when counts jump around) never sounds like a release.
-const IN_FLIGHT_AGL_FT: f64 = 20.0;
 
 // ---- Gun ---------------------------------------------------------------------
 
-/// The gun counts as firing until rounds stop dropping for this long.
-const GUN_BURST_GAP: Duration = Duration::from_secs(2);
 
 /// "Guns" when the gun starts firing, and "guns empty" when the last round goes.
 pub struct Guns {
@@ -38,7 +36,7 @@ impl Check for Guns {
         };
         let mut out = Vec::new();
         if let Some(prev) = self.last_rounds {
-            if rounds < prev && agl_ft(t) > IN_FLIGHT_AGL_FT {
+            if rounds < prev && agl_ft(t) > cfg().weapons.in_flight_agl_ft {
                 self.last_fired = Some(now);
                 if !self.firing {
                     self.firing = true;
@@ -49,7 +47,7 @@ impl Check for Guns {
                 }
             }
         }
-        if self.firing && self.last_fired.is_some_and(|at| now.duration_since(at) > GUN_BURST_GAP) {
+        if self.firing && self.last_fired.is_some_and(|at| now.duration_since(at) > secs(cfg().weapons.gun_burst_gap_s)) {
             self.firing = false;
         }
         self.last_rounds = Some(rounds);
@@ -59,8 +57,6 @@ impl Check for Guns {
 
 // ---- Missiles, bombs and stores ----------------------------------------------
 
-/// A salvo or ripple is one callout, not one per weapon.
-const RELEASE_GAP: Duration = Duration::from_secs(3);
 
 /// "Weapon away" when a missile or bomb leaves, "stores jettisoned" for tanks and pods,
 /// and "winchester" when the last weapon is gone.
@@ -90,7 +86,7 @@ impl Ordnance {
 }
 
 fn rate_limited(last: &mut Option<Instant>, now: Instant) -> bool {
-    if last.is_some_and(|at| now.duration_since(at) < RELEASE_GAP) {
+    if last.is_some_and(|at| now.duration_since(at) < secs(cfg().weapons.release_gap_s)) {
         return false;
     }
     *last = Some(now);
@@ -99,7 +95,7 @@ fn rate_limited(last: &mut Option<Instant>, now: Instant) -> bool {
 
 impl Check for Ordnance {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
-        let in_flight = agl_ft(t) > IN_FLIGHT_AGL_FT;
+        let in_flight = agl_ft(t) > cfg().weapons.in_flight_agl_ft;
         let mut out = Vec::new();
 
         if let Some(weapons) = t.weapons {
@@ -144,8 +140,8 @@ pub struct RwrCheck {
 impl RwrCheck {
     pub fn new() -> Self {
         Self {
-            lock: Repeater::new(Duration::from_secs(10)),
-            missile: Repeater::new(Duration::from_secs(4)),
+            lock: Repeater::new(|| secs(cfg().weapons.rwr_lock_repeat_s)),
+            missile: Repeater::new(|| secs(cfg().weapons.rwr_missile_repeat_s)),
         }
     }
 }
@@ -166,12 +162,7 @@ impl Check for RwrCheck {
 
 // ---- Chaff and flares --------------------------------------------------------
 
-/// Called "low" at or below this fraction of the most seen, if that was a decent load.
-const LOW_FRACTION: f64 = 0.25;
-const MIN_LOAD_FOR_LOW: f64 = 8.0;
 
-/// A count that goes up by at least this much is a rearm even if it is still a small load.
-const REARM_JUMP: f64 = 5.0;
 
 /// Tracks one countermeasure dispenser. The "most seen" count stands in for the full
 /// load. "Low" and "out" are each called once as the stock runs down; only a real
@@ -194,7 +185,7 @@ enum Level {
 impl Stock {
     fn update(&mut self, count: f64) -> Option<Level> {
         let rearmed = self.last.is_some_and(|prev| {
-            count > prev && (count > self.most * LOW_FRACTION || count - prev >= REARM_JUMP)
+            count > prev && (count > self.most * cfg().weapons.cm_low_fraction || count - prev >= cfg().weapons.cm_rearm_jump)
         });
         if rearmed {
             *self = Self::default();
@@ -208,8 +199,8 @@ impl Stock {
             self.low_called = true;
             first.then_some(Level::Out)
         } else if count > 0.0
-            && self.most >= MIN_LOAD_FOR_LOW
-            && count <= self.most * LOW_FRACTION
+            && self.most >= cfg().weapons.cm_min_load_for_low
+            && count <= self.most * cfg().weapons.cm_low_fraction
             && !self.low_called
         {
             self.low_called = true;

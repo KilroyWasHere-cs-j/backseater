@@ -32,8 +32,8 @@ so it doesn't repeat itself. Edit the lines to change the personality.
 ## The window
 
 Running the app opens a small window with the DCS connection status, live readouts, lit
-warning lights, a log of everything said, a mute switch, a hold-to-talk button for manual
-questions, and a checkbox for every callout.
+warning lights, a log of everything said, a mute switch, a status line for voice questions (hold the push-to-talk binding),
+and collapsible groups of callout checkboxes.
 
 ## Setup (Windows)
 
@@ -73,8 +73,8 @@ Start the app, then fly. The status dot turns green once DCS is sending data.
 
 ## Asking the manual (voice)
 
-Optional. Hold **Scroll Lock** (works while DCS has focus) or the window's **Hold to talk**
-button, ask a question, and release. Your question is transcribed locally with whisper.cpp (via whisper-rs),
+Optional. Hold the push-to-talk binding (default **Space**, works while DCS has focus),
+ask a question, and release. Your question is transcribed locally with whisper.cpp (via whisper-rs),
 matched against the manuals for the aircraft you are flying, answered by your local `claude`
 CLI, and spoken back. Answers come only from those manuals; if the answer isn't in them it
 says so. Both question and answer appear in the log.
@@ -99,11 +99,42 @@ Setup:
    `supporting_files/pdftotext/`. The extracted text is cached in `module_docs/*/.cache/`
    and rebuilt if a manual changes. The first load of a big manual takes a few seconds.
 3. Install [Claude Code](https://claude.com/claude-code) and log in. Set `BACKSEATER_MODEL`
-   to change the model (default `sonnet`). To change the key, edit `PTT_VIRTUAL_KEY` in
-   `src/dcs/assistant.rs`.
+   to change the model (default `sonnet`).
+
+Push-to-talk binding: click **Change…** next to the status line, then press the keyboard key or
+the HOTAS/joystick button you want (Esc cancels). **Reset** goes back to Space. It is saved in
+`supporting_files/ptt.json`. Space is also a DCS key, so you will probably want a spare stick
+or throttle button instead. Joysticks are read through the Windows game-controller API
+(up to 16 devices, 32 buttons each), so they must show up in `joy.cpl`.
 
 Without the model file, the rest of the app works as before and the window says why
 voice questions are off.
+
+## Settings
+
+Every threshold, timing and name is in `supporting_files/settings.json` (created with all the
+defaults the first time you run the app; git-ignored). Edit it by hand, or use the
+**Settings** tab in the window: every value has a field, its unit and a one-line explanation,
+and **Apply and save** takes effect immediately. All units are imperial: feet, knots, pounds,
+feet per minute, nautical miles (DCS reports metric; it is converted for you). A value missing from the file keeps its
+default, and **Reset all to defaults** puts everything back.
+
+| Section | What it covers |
+|---|---|
+| Sink rate and pull up | descent-rate envelope, repeat times |
+| Flight limits | over-G, AoA, overspeed, gear speed, bank, flameout |
+| Landing | gear warning, approach slow/fast AoA, speed brake on final |
+| Fuel | bingo (pounds), re-arm, time-to-bingo calls and how burn rate is measured |
+| Warning lights | when a lamp counts as lit, debounce, reminders |
+| Taxi and motion, Weapons and threats, Traffic calls, Random chatter | the matching callouts |
+| Voice questions | recording length, passages sent, Claude model, whisper model and language |
+| Backseater voice | Piper voice, pace, volume, radio effect |
+| Application | how often flight data is checked |
+
+A few settings (the voice model files, speech pace and volume) are read at startup and say
+"Restart required" in their help. The push-to-talk binding is chosen with **Change…** and lives in
+`ptt.json`. The radio-altitude call heights (500, 250, 100, 50, 30, 10 ft) and the wording of every
+callout (`supporting_files/lines/`) are separate files, not settings.
 
 ## Switching callouts off
 

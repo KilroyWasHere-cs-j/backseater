@@ -7,6 +7,8 @@ use std::time::Duration;
 
 use eframe::egui::{self, Color32, RichText};
 
+use crate::dcs::ptt::{self, Binding};
+use crate::settings_ui::SettingsPage;
 use crate::dcs::shared::{LogEntry, Shared, VoiceState};
 use crate::dcs::telemetry::Telemetry;
 
@@ -37,7 +39,15 @@ pub fn run(shared: Arc<Shared>) -> eframe::Result {
     )
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Dashboard,
+    Settings,
+}
+
 struct App {
+    page: Page,
+    settings: SettingsPage,
     shared: Arc<Shared>,
     /// Every callout id, sorted. Fixed once the window opens.
     ids: Vec<String>,
@@ -47,7 +57,7 @@ struct App {
 impl App {
     fn new(shared: Arc<Shared>) -> Self {
         let ids = shared.lines().ids();
-        Self { shared, ids, filter: String::new() }
+        Self { page: Page::Dashboard, settings: SettingsPage::new(), shared, ids, filter: String::new() }
     }
 }
 
@@ -73,6 +83,8 @@ impl eframe::App for App {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.heading("Backseater");
+                ui.selectable_value(&mut self.page, Page::Dashboard, "Dashboard");
+                ui.selectable_value(&mut self.page, Page::Settings, "Settings");
                 ui.separator();
                 let (colour, text) = if connected { (GREEN, "DCS connected") } else { (GREY, "Waiting for DCS") };
                 ui.label(RichText::new("●").color(colour));
@@ -92,6 +104,14 @@ impl eframe::App for App {
             }
             ui.add_space(4.0);
         });
+
+        if self.page == Page::Settings {
+            egui::CentralPanel::default().show(ui, |ui| {
+                let shared = Arc::clone(&self.shared);
+                self.settings.show(ui, &shared);
+            });
+            return;
+        }
 
         egui::Panel::right("callouts").default_size(280.0).show(ui, |ui| {
             self.callout_list(ui);
@@ -117,22 +137,29 @@ impl eframe::App for App {
 }
 
 impl App {
-    /// Ask-the-manual controls: a hold-to-talk button and what the feature is doing.
+    /// Ask-the-manual controls: the push-to-talk binding and what the feature is doing.
     fn voice_row(&self, ui: &mut egui::Ui, voice: VoiceState, note: &Option<String>) {
+        let binding = self.shared.status().ptt;
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Ask the manual").strong());
-            let busy = voice != VoiceState::Idle && voice != VoiceState::Listening;
-            let label = if voice == VoiceState::Listening { "Listening…" } else { "Hold to talk" };
-            let button = ui.add_enabled(!busy, egui::Button::new(label));
-            self.shared.ptt_button.store(button.is_pointer_button_down_on(), Ordering::Relaxed);
+            let idle = voice == VoiceState::Idle;
             let (colour, status) = match voice {
-                VoiceState::Idle => (GREY, "or hold Scroll Lock"),
-                VoiceState::Indexing => (AMBER, "reading the manual…"),
-                VoiceState::Listening => (RED, "go ahead"),
-                VoiceState::Transcribing => (AMBER, "transcribing…"),
-                VoiceState::Thinking => (AMBER, "looking it up…"),
+                VoiceState::Idle => (GREY, format!("hold {binding} to talk")),
+                VoiceState::Indexing => (AMBER, "reading the manual…".into()),
+                VoiceState::Listening => (RED, "listening… release when done".into()),
+                VoiceState::Transcribing => (AMBER, "transcribing…".into()),
+                VoiceState::Thinking => (AMBER, "looking it up…".into()),
+                VoiceState::Binding => (AMBER, "press a key or HOTAS button… (Esc cancels)".into()),
             };
             ui.label(RichText::new(status).color(colour));
+            if ui.add_enabled(idle, egui::Button::new("Change…").small()).clicked() {
+                self.shared.bind_requested.store(true, Ordering::Relaxed);
+            }
+            if ui.add_enabled(idle, egui::Button::new("Reset").small()).clicked() {
+                let default = Binding::default();
+                self.shared.status().ptt = default;
+                ptt::save(default);
+            }
         });
         if let Some(n) = note {
             ui.label(RichText::new(n).weak().small());
@@ -162,13 +189,71 @@ impl App {
         let filter = self.filter.trim().to_lowercase();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let mut lines = self.shared.lines();
-            for id in self.ids.iter().filter(|id| filter.is_empty() || id.contains(&filter)) {
-                let mut on = lines.is_enabled(id);
-                if ui.checkbox(&mut on, id.replace('_', " ")).changed() {
-                    lines.set_enabled(id, on);
+            for group in GROUPS {
+                let ids: Vec<&String> = self
+                    .ids
+                    .iter()
+                    .filter(|id| group_of(id) == *group)
+                    .filter(|id| filter.is_empty() || id.contains(&filter))
+                    .collect();
+                if ids.is_empty() {
+                    continue;
                 }
+                let on_count = ids.iter().filter(|id| lines.is_enabled(id)).count();
+                let header = format!("{group} ({on_count}/{})", ids.len());
+                egui::CollapsingHeader::new(RichText::new(header).strong())
+                    .id_salt(group)
+                    .open(if filter.is_empty() { None } else { Some(true) })
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            if ui.small_button("All on").clicked() {
+                                ids.iter().for_each(|id| lines.set_enabled(id, true));
+                            }
+                            if ui.small_button("All off").clicked() {
+                                ids.iter().for_each(|id| lines.set_enabled(id, false));
+                            }
+                        });
+                        for id in &ids {
+                            let mut on = lines.is_enabled(id);
+                            if ui.checkbox(&mut on, id.replace('_', " ")).changed() {
+                                lines.set_enabled(id, on);
+                            }
+                        }
+                    });
             }
         });
+    }
+}
+
+/// Callout groups, in the order they are listed.
+const GROUPS: &[&str] = &[
+    "Landing",
+    "Flight",
+    "Fuel",
+    "Warning lights",
+    "Weapons",
+    "Threats",
+    "Countermeasures",
+    "Traffic",
+    "Chatter",
+    "Other",
+];
+
+/// Which group a callout belongs to.
+fn group_of(id: &str) -> &'static str {
+    match id {
+        "gear" | "speedbrake" => "Landing",
+        "motion_start" | "sink_rate" | "pull_up" | "over_g" | "high_aoa" | "overspeed" | "gear_speed" | "bank_angle"
+        | "flameout" => "Flight",
+        "guns" | "guns_empty" | "weapon_released" | "stores_released" | "winchester" => "Weapons",
+        _ if id.starts_with("alt_") || id.starts_with("approach_") => "Landing",
+        _ if id.starts_with("bingo") => "Fuel",
+        _ if id.starts_with("lamp_") => "Warning lights",
+        _ if id.starts_with("rwr_") => "Threats",
+        _ if id.starts_with("chaff") || id.starts_with("flare") => "Countermeasures",
+        _ if id.starts_with("traffic") => "Traffic",
+        _ if id.starts_with("chatter") => "Chatter",
+        _ => "Other",
     }
 }
 
@@ -185,9 +270,16 @@ fn snapshot(e: &LogEntry) -> Row {
     Row { id: e.id.clone(), ago: ago(e.at.elapsed()), text: e.text.clone(), urgent: e.urgent, muted: e.muted }
 }
 
+/// Voice questions and answers are conversation, not events, so they get no age stamp.
+fn is_voice(id: &str) -> bool {
+    matches!(id, "you_asked" | "manual_answer")
+}
+
 fn log_row(ui: &mut egui::Ui, r: &Row) {
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(&r.ago).weak().monospace());
+        if !is_voice(&r.id) {
+            ui.label(RichText::new(&r.ago).weak().monospace());
+        }
         let mut text = RichText::new(&r.text);
         if r.urgent {
             text = text.color(RED);
@@ -215,7 +307,7 @@ fn readouts(ui: &mut egui::Ui, t: &Telemetry, connected: bool) {
         stat(ui, "G", format!("{:.1}", t.g));
         stat(ui, "Vertical speed", format!("{:.0} fpm", t.vvi_ms * MS_TO_FPM));
         ui.end_row();
-        stat(ui, "Fuel", format!("{:.0} kg", t.fuel_internal));
+        stat(ui, "Fuel", format!("{:.0} lb", t.fuel_internal * crate::config::LB_PER_KG));
         stat(ui, "Gear", if t.gear > 0.5 { "down".into() } else { "up".into() });
         stat(ui, "Speed brake", format!("{:.0}%", t.speedbrake * 100.0));
         ui.end_row();
@@ -287,6 +379,15 @@ fn ago(d: Duration) -> String {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn every_callout_has_a_group_and_lamps_are_grouped() {
+        assert_eq!(group_of("lamp_canopy"), "Warning lights");
+        assert_eq!(group_of("alt_500"), "Landing");
+        assert_eq!(group_of("gear_speed"), "Flight");
+        assert_eq!(group_of("mystery"), "Other");
+        assert!(GROUPS.contains(&group_of("traffic_hostile")));
+    }
 
     #[test]
     fn ages_are_short_and_readable() {

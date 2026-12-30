@@ -11,8 +11,6 @@ use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextPar
 
 /// Whisper wants 16 kHz mono.
 pub const WHISPER_RATE: u32 = 16_000;
-/// Never record longer than this, whatever the key is doing.
-pub const MAX_SECS: usize = 30;
 
 #[derive(Clone, Debug)]
 pub struct SttConfig {
@@ -25,7 +23,7 @@ impl Default for SttConfig {
     fn default() -> Self {
         Self {
             dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("supporting_files").join("stt"),
-            model: "ggml-base.en.bin".into(),
+            model: crate::config::get().voice.whisper_model.clone(),
         }
     }
 }
@@ -52,7 +50,7 @@ impl Recording {
         let channels = config.channels() as usize;
         let rate: u32 = config.sample_rate().into();
         let samples = Arc::new(Mutex::new(Vec::<f32>::new()));
-        let limit = rate as usize * MAX_SECS;
+        let limit = rate as usize * crate::config::get().voice.max_record_s as usize;
 
         let err_fn = |e| eprintln!("microphone error: {e}");
         let stream = match config.sample_format() {
@@ -159,7 +157,8 @@ impl Transcriber {
     pub fn transcribe(&self, samples: &[f32]) -> Result<String, String> {
         let mut state = self.ctx.create_state().map_err(|e| format!("whisper: {e}"))?;
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-        params.set_language(Some("en"));
+        let language = crate::config::get().voice.whisper_language.clone();
+        params.set_language(Some(&language));
         params.set_initial_prompt(PROMPT);
         params.set_print_special(false);
         params.set_print_progress(false);
@@ -251,5 +250,20 @@ mod live_speech {
         let (samples, rate) = crate::ai::tts::parse_wav(&std::fs::read(path).unwrap()).unwrap();
         let w = Transcriber::load(&SttConfig::default()).unwrap();
         println!("HEARD: {:?}", w.transcribe(&resample(&samples, rate, WHISPER_RATE)).unwrap());
+    }
+}
+
+#[cfg(test)]
+mod live_mic {
+    use super::*;
+
+    /// Records two seconds from the default microphone: `cargo test live_mic -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn live_mic() {
+        let r = Recording::start().unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let s = r.finish();
+        println!("MIC: {} samples ({:.1}s at 16k), level {:.4}", s.len(), s.len() as f32 / 16000.0, level(&s));
     }
 }

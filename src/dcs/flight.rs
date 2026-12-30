@@ -5,23 +5,22 @@
 //! (indexer: green donut 11-14 deg).
 
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+#[cfg(test)]
+use std::time::Duration;
+use std::time::Instant;
 
-use crate::dcs::checks::{AIRBORNE_AGL_FT, BINGO_KG, Callout, Check, KT_TO_MS, Repeater, agl_ft};
+use crate::dcs::checks::{Callout, Check, KT_TO_MS, Repeater, agl_ft, airborne_agl_ft, bingo_kg};
+use crate::config::{get as cfg, secs};
 use crate::dcs::telemetry::Telemetry;
 
-/// Gear is treated as down above this position (0 = up, 1 = down).
-const GEAR_DOWN: f64 = 0.9;
-/// Descending faster than this (m/s) counts as being on final rather than levelling off.
-const DESCENT_MS: f64 = -0.3;
 
 fn gear_down(t: &Telemetry) -> bool {
-    t.gear > GEAR_DOWN
+    t.gear > cfg().landing.gear_down
 }
 
 /// Gear down and descending: on approach to land.
 fn on_final(t: &Telemetry) -> bool {
-    gear_down(t) && t.vvi_ms < DESCENT_MS
+    gear_down(t) && t.vvi_ms < cfg().landing.descent_fpm * crate::config::FPM_TO_MS
 }
 
 // ---- Radio altitude calls ----------------------------------------------------
@@ -66,13 +65,6 @@ impl Check for AltitudeCallouts {
 
 // ---- Approach speed ----------------------------------------------------------
 
-/// Indexer red above 14 deg, yellow below 11 deg; margins keep it from nagging.
-const SLOW_AOA_DEG: f64 = 15.0;
-const FAST_AOA_DEG: f64 = 9.0;
-/// Only judge speed on a short-ish final, between the flare and the pattern.
-const FINAL_MIN_AGL_FT: f64 = 50.0;
-const FINAL_MAX_AGL_FT: f64 = 1500.0;
-const FINAL_MAX_IAS_MS: f64 = 250.0 * KT_TO_MS;
 
 /// "Slow" or "fast" on approach, judged by angle of attack against the on-speed range.
 pub struct ApproachSpeed {
@@ -83,8 +75,8 @@ pub struct ApproachSpeed {
 impl ApproachSpeed {
     pub fn new() -> Self {
         Self {
-            slow: Repeater::new(Duration::from_secs(6)),
-            fast: Repeater::new(Duration::from_secs(6)),
+            slow: Repeater::new(|| secs(cfg().landing.approach_repeat_s)),
+            fast: Repeater::new(|| secs(cfg().landing.approach_repeat_s)),
         }
     }
 }
@@ -93,13 +85,13 @@ impl Check for ApproachSpeed {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
         let agl = agl_ft(t);
         let final_ = on_final(t)
-            && (FINAL_MIN_AGL_FT..FINAL_MAX_AGL_FT).contains(&agl)
-            && t.ias_ms < FINAL_MAX_IAS_MS;
+            && (cfg().landing.final_min_agl_ft..cfg().landing.final_max_agl_ft).contains(&agl)
+            && t.ias_ms < (cfg().landing.final_max_ias_kt * KT_TO_MS);
         let mut out = Vec::new();
-        if self.slow.tick(final_ && t.aoa_deg > SLOW_AOA_DEG, now) {
+        if self.slow.tick(final_ && t.aoa_deg > cfg().landing.slow_aoa_deg, now) {
             out.push(Callout::normal("approach_slow"));
         }
-        if self.fast.tick(final_ && t.aoa_deg < FAST_AOA_DEG, now) {
+        if self.fast.tick(final_ && t.aoa_deg < cfg().landing.fast_aoa_deg, now) {
             out.push(Callout::normal("approach_fast"));
         }
         out
@@ -113,14 +105,15 @@ pub struct SpeedbrakeOnFinal(Repeater);
 
 impl SpeedbrakeOnFinal {
     pub fn new() -> Self {
-        Self(Repeater::new(Duration::from_secs(8)))
+        Self(Repeater::new(|| secs(cfg().landing.speedbrake_repeat_s)))
     }
 }
 
 impl Check for SpeedbrakeOnFinal {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
         let agl = agl_ft(t);
-        let active = on_final(t) && t.speedbrake > 0.1 && (20.0..500.0).contains(&agl);
+        let active = on_final(t) && t.speedbrake > cfg().landing.speedbrake_min
+            && (cfg().landing.speedbrake_min_agl_ft..cfg().landing.speedbrake_max_agl_ft).contains(&agl);
         if self.0.tick(active, now) {
             vec![Callout::normal("speedbrake")]
         } else {
@@ -131,11 +124,6 @@ impl Check for SpeedbrakeOnFinal {
 
 // ---- Overspeed ---------------------------------------------------------------
 
-/// A little under the 800 kt VNE and Mach 2.05, so there is time to react.
-const OVERSPEED_IAS_MS: f64 = 750.0 * KT_TO_MS;
-const OVERSPEED_MACH: f64 = 2.0;
-/// Landing gear limit, whether extended or in transit.
-const GEAR_LIMIT_IAS_MS: f64 = 300.0 * KT_TO_MS;
 
 /// Airframe overspeed, and gear out (or moving) above the 300 kt gear limit.
 pub struct Overspeed {
@@ -146,8 +134,8 @@ pub struct Overspeed {
 impl Overspeed {
     pub fn new() -> Self {
         Self {
-            vne: Repeater::new(Duration::from_secs(5)),
-            gear: Repeater::new(Duration::from_secs(5)),
+            vne: Repeater::new(|| secs(cfg().flight.overspeed_repeat_s)),
+            gear: Repeater::new(|| secs(cfg().flight.overspeed_repeat_s)),
         }
     }
 }
@@ -155,10 +143,10 @@ impl Overspeed {
 impl Check for Overspeed {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
         let mut out = Vec::new();
-        if self.vne.tick(t.ias_ms > OVERSPEED_IAS_MS || t.mach > OVERSPEED_MACH, now) {
+        if self.vne.tick(t.ias_ms > (cfg().flight.overspeed_kt * KT_TO_MS) || t.mach > cfg().flight.overspeed_mach, now) {
             out.push(Callout::urgent("overspeed"));
         }
-        if self.gear.tick(t.gear > 0.05 && t.ias_ms > GEAR_LIMIT_IAS_MS, now) {
+        if self.gear.tick(t.gear > 0.05 && t.ias_ms > (cfg().flight.gear_limit_kt * KT_TO_MS), now) {
             out.push(Callout::urgent("gear_speed"));
         }
         out
@@ -167,21 +155,20 @@ impl Check for Overspeed {
 
 // ---- Bank angle --------------------------------------------------------------
 
-const BANK_LIMIT_DEG: f64 = 65.0;
 
 /// Steeply banked and sinking close to the ground.
 pub struct BankAngle(Repeater);
 
 impl BankAngle {
     pub fn new() -> Self {
-        Self(Repeater::new(Duration::from_secs(3)))
+        Self(Repeater::new(|| secs(cfg().flight.bank_repeat_s)))
     }
 }
 
 impl Check for BankAngle {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
         let agl = agl_ft(t);
-        let active = t.bank_deg.abs() > BANK_LIMIT_DEG && t.vvi_ms < 0.0 && (50.0..1000.0).contains(&agl);
+        let active = t.bank_deg.abs() > cfg().flight.bank_limit_deg && t.vvi_ms < 0.0 && (cfg().flight.bank_min_agl_ft..cfg().flight.bank_max_agl_ft).contains(&agl);
         if self.0.tick(active, now) {
             vec![Callout::urgent("bank_angle")]
         } else {
@@ -192,10 +179,6 @@ impl Check for BankAngle {
 
 // ---- Flameout ----------------------------------------------------------------
 
-/// RPM (percent) above which the engine is known to have been running.
-const RUNNING_RPM: f64 = 50.0;
-/// RPM (percent) below which a running engine has quit.
-const FLAMEOUT_RPM: f64 = 30.0;
 
 /// Engine RPM collapsing in flight. It only arms after the engine has been seen
 /// running, so missing or differently-scaled RPM data can never trigger it.
@@ -206,16 +189,16 @@ pub struct Flameout {
 
 impl Flameout {
     pub fn new() -> Self {
-        Self { seen_running: false, repeat: Repeater::new(Duration::from_secs(10)) }
+        Self { seen_running: false, repeat: Repeater::new(|| secs(cfg().flight.flameout_repeat_s)) }
     }
 }
 
 impl Check for Flameout {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
-        if t.rpm_left > RUNNING_RPM {
+        if t.rpm_left > cfg().flight.running_rpm {
             self.seen_running = true;
         }
-        let active = self.seen_running && agl_ft(t) > AIRBORNE_AGL_FT && t.rpm_left < FLAMEOUT_RPM;
+        let active = self.seen_running && agl_ft(t) > airborne_agl_ft() && t.rpm_left < cfg().flight.flameout_rpm;
         if self.repeat.tick(active, now) {
             vec![Callout::urgent("flameout")]
         } else {
@@ -226,14 +209,6 @@ impl Check for Flameout {
 
 // ---- Time to bingo -----------------------------------------------------------
 
-/// Burn rate is measured over this window.
-const FUEL_WINDOW: Duration = Duration::from_secs(120);
-/// Don't trust a burn rate measured over less than this.
-const FUEL_MIN_SPAN: Duration = Duration::from_secs(30);
-/// Below this burn rate (kg/s) the estimate is meaningless noise.
-const FUEL_MIN_RATE: f64 = 0.05;
-/// A jump up of this many kg between samples is a refuel, not noise.
-const REFUEL_JUMP_KG: f64 = 5.0;
 
 /// "Ten minutes to bingo" and "five minutes to bingo", from the measured burn rate.
 /// The rate comes from the fuel gauge itself, so it works whatever the fuel units are.
@@ -259,38 +234,38 @@ impl Check for FuelTime {
     fn update(&mut self, t: &Telemetry, now: Instant) -> Vec<Callout> {
         let fuel = t.fuel_internal;
         // No data, or on the ground: nothing to estimate.
-        if fuel <= 1.0 || agl_ft(t) <= AIRBORNE_AGL_FT {
+        if fuel <= 1.0 || agl_ft(t) <= airborne_agl_ft() {
             self.reset();
             return vec![];
         }
-        if self.samples.back().is_some_and(|&(_, last)| fuel > last + REFUEL_JUMP_KG) {
+        if self.samples.back().is_some_and(|&(_, last)| fuel > last + cfg().fuel.refuel_jump_lb / crate::config::LB_PER_KG) {
             self.reset(); // refuelled
         }
         self.samples.push_back((now, fuel));
-        while self.samples.front().is_some_and(|&(at, _)| now.duration_since(at) > FUEL_WINDOW) {
+        while self.samples.front().is_some_and(|&(at, _)| now.duration_since(at) > secs(cfg().fuel.window_s)) {
             self.samples.pop_front();
         }
 
         let &(oldest_at, oldest_fuel) = self.samples.front().expect("just pushed");
         let span = now.duration_since(oldest_at);
-        if span < FUEL_MIN_SPAN || fuel <= BINGO_KG {
+        if span < secs(cfg().fuel.min_span_s) || fuel <= bingo_kg() {
             return vec![]; // too little data, or already at bingo (BingoFuel handles that)
         }
         let rate = (oldest_fuel - fuel) / span.as_secs_f64();
-        if rate < FUEL_MIN_RATE {
+        if rate < cfg().fuel.min_rate_lb_min / 60.0 / crate::config::LB_PER_KG {
             return vec![];
         }
-        let minutes = (fuel - BINGO_KG) / rate / 60.0;
+        let minutes = (fuel - bingo_kg()) / rate / 60.0;
 
-        if minutes > 12.0 {
+        if minutes > cfg().fuel.reset_minutes {
             self.called_10 = false;
             self.called_5 = false;
         }
-        if minutes <= 5.0 && !self.called_5 {
+        if minutes <= cfg().fuel.second_call_minutes && !self.called_5 {
             self.called_5 = true;
             self.called_10 = true;
             vec![Callout::normal("bingo_5min")]
-        } else if minutes <= 10.0 && !self.called_10 {
+        } else if minutes <= cfg().fuel.first_call_minutes && !self.called_10 {
             self.called_10 = true;
             vec![Callout::normal("bingo_10min")]
         } else {
