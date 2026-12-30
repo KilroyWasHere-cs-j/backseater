@@ -176,7 +176,8 @@ impl PiperProcess {
     fn start(exe: &PathBuf, model: &PathBuf, cfg: &TtsConfig) -> std::io::Result<Self> {
         let out_dir = std::env::temp_dir().join(format!("backseater_tts_{}", std::process::id()));
         std::fs::create_dir_all(&out_dir)?;
-        let mut child = Command::new(exe)
+        let mut command = Command::new(exe);
+        command
             .arg("-m")
             .arg(model)
             .arg("--output_dir")
@@ -184,8 +185,9 @@ impl PiperProcess {
             .args(["--length_scale", &cfg.length_scale.to_string()])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
+            .stderr(Stdio::null());
+        crate::ai::stt::hide_window(&mut command); // no black console window for the voice process
+        let mut child = command.spawn()?;
         let stdin = child.stdin.take().expect("piped stdin");
         let stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
         Ok(Self { child, stdin, stdout, out_dir })

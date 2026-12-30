@@ -28,6 +28,7 @@ pub fn run(shared: Arc<Shared>) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Backseater")
+            .with_icon(egui::IconData { rgba: include_bytes!("../supporting_files/icon64.rgba").to_vec(), width: 64, height: 64 })
             .with_inner_size([900.0, 600.0])
             .with_min_inner_size([640.0, 380.0]),
         ..Default::default()

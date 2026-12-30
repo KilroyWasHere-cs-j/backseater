@@ -96,14 +96,12 @@ impl SettingsPage {
             ui.label(RichText::new("Launcher").strong());
             let idle = !self.launcher_busy;
             let shortcut = ui.add_enabled(idle, egui::Button::new("Create desktop shortcut").small()).clicked();
-            let pin = ui.add_enabled(idle, egui::Button::new("Pin to taskbar").small()).clicked();
-            if shortcut || pin {
+            if shortcut {
                 self.launcher_busy = true;
                 self.launcher_message = None;
                 let slot = Arc::clone(&self.launcher);
                 std::thread::spawn(move || {
-                    let outcome =
-                        if pin { crate::shortcut::pin_to_taskbar() } else { crate::shortcut::create_desktop_shortcut() };
+                    let outcome = crate::shortcut::create_desktop_shortcut();
                     *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(outcome);
                 });
             }

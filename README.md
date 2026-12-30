@@ -75,11 +75,10 @@ cargo build --release
 Start the app, then fly. The status dot turns green once DCS is sending data. In the release
 build no console window opens.
 
-**4. Make it a launcher (optional).** On the **Settings** tab, **Create desktop shortcut** puts
-Backseater on your desktop, and **Pin to taskbar** pins it. Windows 11 won't let a program pin
-itself, so if that fails the shortcut is shown in Explorer: right-click it, choose *Show more
-options*, then *Pin to taskbar*. Use these buttons from the release build, so the shortcut starts
-the fast one.
+**4. Make a desktop shortcut (optional).** On the **Settings** tab, **Create desktop shortcut** puts
+Backseater, with its icon (`supporting_files/icon.ico`), on your desktop. Use it from the release
+build so the shortcut starts the fast one. To pin it, right-click the shortcut and choose
+*Show more options*, then *Pin to taskbar* (Windows 11 won't let a program pin itself).
 
 ### What it needs to run
 
