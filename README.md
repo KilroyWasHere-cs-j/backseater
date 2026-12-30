@@ -63,13 +63,33 @@ supporting_files/tts/
   en_US-ryan-high.onnx.json
 ```
 
-**3. Run it.**
+**3. Build and run it.** Building needs [LLVM](https://github.com/llvm/llvm-project/releases)
+(set `LIBCLANG_PATH` to its `bin` folder) and [CMake](https://cmake.org/download/) on `PATH`,
+because speech recognition compiles whisper.cpp.
 
 ```powershell
-cargo run --release
+cargo build --release
+.\target\release\backseater.exe
 ```
 
-Start the app, then fly. The status dot turns green once DCS is sending data.
+Start the app, then fly. The status dot turns green once DCS is sending data. In the release
+build no console window opens.
+
+**4. Make it a launcher (optional).** On the **Settings** tab, **Create desktop shortcut** puts
+Backseater on your desktop, and **Pin to taskbar** pins it. Windows 11 won't let a program pin
+itself, so if that fails the shortcut is shown in Explorer: right-click it, choose *Show more
+options*, then *Pin to taskbar*. Use these buttons from the release build, so the shortcut starts
+the fast one.
+
+### What it needs to run
+
+The program is a single `.exe` (whisper is built in), but it reads its voice, models and manuals
+from a `supporting_files/` folder. It looks for that folder next to the `.exe`, then in the
+folders above it (so `target\release\backseater.exe` finds the repo's copy). To move the program
+elsewhere, copy `supporting_files/` beside it, or set the `BACKSEATER_HOME` environment variable
+to the folder. Besides that you need DCS with the exporter installed, the `claude` command
+(Claude Code, logged in) for manual questions, and `pdftotext` for the PDF manuals.
+
 
 ## Asking the manual (voice)
 
@@ -163,7 +183,7 @@ edit `lines.json`:
 - **Not all data is verified in flight.** The ordnance, RWR and warning-lamp readings use
   DCS APIs whose F-16C behaviour hasn't been confirmed in a live flight. The console prints `[lamps]` and
   `[armament]` lines when those values change; if one shows `?`, that callout can't work yet.
-- Windows only for now (the voice player, push-to-talk key and paths assume it).
+- Windows only for now (the voice player, push-to-talk key, shortcut buttons and paths assume it).
 - Manual answers are only as good as the keyword search and the speech recognition; a
   vague or misheard question may get "I could not find that in the manual".
 - Callout toggles in the window are not saved between runs.

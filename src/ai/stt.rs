@@ -22,7 +22,7 @@ pub struct SttConfig {
 impl Default for SttConfig {
     fn default() -> Self {
         Self {
-            dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("supporting_files").join("stt"),
+            dir: crate::paths::supporting_files().join("stt"),
             model: crate::config::get().voice.whisper_model.clone(),
         }
     }

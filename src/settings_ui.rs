@@ -1,7 +1,7 @@
 //! The Settings page: every value in `settings.json`, editable, with help text. The page
 //! is built from the settings themselves, so a new setting shows up here automatically.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::Ordering;
 
 use eframe::egui::{self, Color32, RichText};
@@ -20,12 +20,23 @@ pub struct SettingsPage {
     /// What was last applied or loaded, to tell whether there are unsaved edits.
     applied: Value,
     message: Option<(String, bool)>,
+    /// Result of the last shortcut or pin request, filled in by a background thread.
+    launcher: Arc<Mutex<Option<crate::shortcut::Outcome>>>,
+    launcher_message: Option<(String, bool)>,
+    launcher_busy: bool,
 }
 
 impl SettingsPage {
     pub fn new() -> Self {
         let v = to_value(&config::get());
-        Self { draft: v.clone(), applied: v, message: None }
+        Self {
+            draft: v.clone(),
+            applied: v,
+            message: None,
+            launcher: Arc::new(Mutex::new(None)),
+            launcher_message: None,
+            launcher_busy: false,
+        }
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, shared: &Arc<Shared>) {
@@ -58,6 +69,7 @@ impl SettingsPage {
 
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             push_to_talk(ui, shared);
+            self.launcher_row(ui);
             for (sec, title) in SECTIONS {
                 egui::CollapsingHeader::new(RichText::new(*title).strong()).id_salt(sec).show(ui, |ui| {
                     egui::Grid::new(*sec).num_columns(3).spacing([16.0, 6.0]).show(ui, |ui| {
@@ -72,6 +84,37 @@ impl SettingsPage {
                 });
             }
         });
+    }
+
+    /// Desktop shortcut and taskbar pin buttons. The work runs on a thread so the window stays responsive.
+    fn launcher_row(&mut self, ui: &mut egui::Ui) {
+        if let Some(done) = self.launcher.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            self.launcher_message = Some((done.message, done.ok));
+            self.launcher_busy = false;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Launcher").strong());
+            let idle = !self.launcher_busy;
+            let shortcut = ui.add_enabled(idle, egui::Button::new("Create desktop shortcut").small()).clicked();
+            let pin = ui.add_enabled(idle, egui::Button::new("Pin to taskbar").small()).clicked();
+            if shortcut || pin {
+                self.launcher_busy = true;
+                self.launcher_message = None;
+                let slot = Arc::clone(&self.launcher);
+                std::thread::spawn(move || {
+                    let outcome =
+                        if pin { crate::shortcut::pin_to_taskbar() } else { crate::shortcut::create_desktop_shortcut() };
+                    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(outcome);
+                });
+            }
+            if self.launcher_busy {
+                ui.label(RichText::new("working…").weak());
+            }
+        });
+        if let Some((m, ok)) = &self.launcher_message {
+            ui.label(RichText::new(m).color(if *ok { GREEN } else { RED }).small());
+        }
+        ui.add_space(4.0);
     }
 
     fn apply(&mut self) {

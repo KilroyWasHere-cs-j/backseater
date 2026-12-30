@@ -1,3 +1,6 @@
+// In release builds on Windows, run as a plain window with no console behind it.
+#![cfg_attr(all(not(debug_assertions), windows), windows_subsystem = "windows")]
+
 use std::sync::Arc;
 use std::thread;
 
@@ -6,7 +9,9 @@ use crate::dcs::trunk_wizard::monitor;
 
 mod ai;
 mod config;
+mod paths;
 mod settings_ui;
+mod shortcut;
 mod dcs;
 mod ui;
 

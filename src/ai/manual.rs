@@ -19,7 +19,7 @@ const K1: f32 = 1.5;
 const B: f32 = 0.75;
 
 pub fn docs_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("supporting_files").join("module_docs")
+    crate::paths::supporting_files().join("module_docs")
 }
 
 pub struct Passage {
@@ -117,6 +117,32 @@ impl Manual {
         scored.into_iter().take(n).map(|(_, p)| p).collect()
     }
 
+    /// Like [`search`](Self::search), but every document that matches at all gets at least
+    /// `per_source` of the `n` places, so a big manual cannot crowd out a small guide.
+    pub fn search_balanced(&self, question: &str, n: usize, per_source: usize) -> Vec<&Passage> {
+        let ranked = self.search(question, usize::MAX);
+        let mut seen: HashMap<&str, usize> = HashMap::new();
+        let mut chosen: Vec<&Passage> = Vec::new();
+        for p in &ranked {
+            let count = seen.entry(p.source.as_str()).or_insert(0);
+            if *count < per_source && chosen.len() < n {
+                *count += 1;
+                chosen.push(p);
+            }
+        }
+        for p in &ranked {
+            if chosen.len() >= n {
+                break;
+            }
+            if !chosen.iter().any(|c| std::ptr::eq(*c, *p)) {
+                chosen.push(p);
+            }
+        }
+        // Keep best-first order overall.
+        chosen.sort_by_key(|c| ranked.iter().position(|r| std::ptr::eq(*r, *c)));
+        chosen
+    }
+
     pub fn len(&self) -> usize {
         self.passages.len()
     }
@@ -189,7 +215,7 @@ fn pdf_text(file: &Path) -> Result<String, String> {
 
 fn pdftotext_candidates() -> Vec<PathBuf> {
     let mut v = vec![
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("supporting_files").join("pdftotext").join("pdftotext.exe"),
+        crate::paths::supporting_files().join("pdftotext").join("pdftotext.exe"),
         PathBuf::from("pdftotext"),
     ];
     v.push(PathBuf::from(r"C:\Program Files\Git\ucrt64\bin\pdftotext.exe"));
@@ -238,12 +264,20 @@ pub fn html_to_text(html: &str) -> String {
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
         .replace("&amp;", "&");
+    // Bilingual pages (like the PoBit guide) carry every sentence in Chinese and English.
+    // The questions are in English, so drop the Chinese rather than dilute every passage with it.
+    let decoded: String = decoded.chars().filter(|c| !is_cjk(*c)).collect();
     decoded
         .lines()
         .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
         .filter(|l| !l.is_empty())
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// Chinese, Japanese and Korean characters and the full-width punctuation that goes with them.
+fn is_cjk(c: char) -> bool {
+    matches!(c, '\u{2E80}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7AF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FFEF}')
 }
 
 fn find_ci(haystack: &str, needle: &str) -> Option<usize> {
@@ -340,6 +374,12 @@ mod tests {
     }
 
     #[test]
+    fn bilingual_html_keeps_only_the_english() {
+        let t = html_to_text("<p>在设置中选择 Uninstall 。 Select Uninstall.</p>");
+        assert_eq!(t, "Uninstall Select Uninstall.");
+    }
+
+    #[test]
     fn hyphenated_names_split_into_words() {
         assert_eq!(tokenize("the AIM-120 missile"), ["aim", "120", "missile"]);
     }
@@ -366,5 +406,66 @@ mod live {
                 println!("  {} {} :: {}", p.source, p.place, p.text.lines().next().unwrap_or(""));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod live_pobit {
+    use super::*;
+
+    /// `cargo test live_pobit -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_pobit() {
+        let m = Manual::load(AircraftType::F16).unwrap();
+        for q in ["How do I install the PoBit F-16D rear seat and HUD TV?", "What does the PoBit installer do?"] {
+            println!("Q: {q}");
+            for p in m.search(q, 3) {
+                println!("  {} {} :: {}", p.source, p.place, p.text.lines().next().unwrap_or(""));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod live_mix {
+    use super::*;
+
+    /// `cargo test live_mix -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_mix() {
+        let m = Manual::load(AircraftType::F16).unwrap();
+        for q in [
+            "How do I employ the HARM?",
+            "How do I use the AIM-120D datalink?",
+            "How do I use the AGM-65 Maverick CPD target queue?",
+            "What are the GBU-54 weapon modes?",
+            "How do I use the JSOW?",
+        ] {
+            let hits = m.search_balanced(q, 8, 2);
+            let pobit = hits.iter().filter(|p| p.source.starts_with("POBIT")).count();
+            println!("{q} -> {pobit}/{} from PoBit", hits.len());
+        }
+    }
+}
+
+#[cfg(test)]
+mod balance_tests {
+    use super::*;
+
+    #[test]
+    fn a_small_guide_is_not_crowded_out() {
+        let mut passages = Vec::new();
+        for i in 0..20 {
+            passages.extend(split("Big manual", &format!("harm missile {} {} {}", "harm ".repeat(i + 3), "x", "y"), false));
+        }
+        passages.extend(split("Small guide", "harm modes quick reference for the pod", false));
+        let m = Manual::index(passages);
+        let plain = m.search("harm", 5);
+        assert!(plain.iter().all(|p| p.source == "Big manual"));
+        let balanced = m.search_balanced("harm", 5, 2);
+        assert!(balanced.iter().any(|p| p.source == "Small guide"));
+        assert_eq!(balanced.len(), 5);
     }
 }

@@ -59,7 +59,7 @@ fn key_name(vk: i32) -> String {
 }
 
 fn config_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("supporting_files").join("ptt.json")
+    crate::paths::supporting_files().join("ptt.json")
 }
 
 /// The saved binding, or Scroll Lock if there is none.

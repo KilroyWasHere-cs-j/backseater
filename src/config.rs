@@ -136,6 +136,7 @@ settings! {
     voice: Voice, "Voice questions" {
         min_secs: f64 = 0.4, "Recordings shorter than this are taps, not questions.";
         passages: u32 = 8, "How many manual passages are sent to Claude with each question.";
+        min_per_document: u32 = 2, "Each manual or guide that matches gets at least this many of those passages, so a big manual cannot crowd out a small one.";
         max_context_chars: u32 = 16000, "Most manual text (characters) sent with a question.";
         model: String = "sonnet".to_owned(), "Claude model for answers (an alias like sonnet, opus or haiku, or a full name). The BACKSEATER_MODEL environment variable overrides it.";
         whisper_model: String = "ggml-base.en.bin".to_owned(), "Speech recognition model file in supporting_files/stt. Restart required.";
@@ -163,7 +164,7 @@ impl Settings {
 }
 
 pub fn path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("supporting_files").join("settings.json")
+    crate::paths::supporting_files().join("settings.json")
 }
 
 /// Read settings from `path`. A missing or broken file gives the defaults.

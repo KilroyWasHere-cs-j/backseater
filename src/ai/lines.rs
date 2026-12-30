@@ -52,8 +52,7 @@ impl Entry {
 
 /// Where the shipped lines live.
 pub fn default_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("supporting_files")
+    crate::paths::supporting_files()
         .join("lines")
         .join("f16")
         .join("lines.json")

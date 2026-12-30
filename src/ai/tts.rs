@@ -36,7 +36,7 @@ pub struct TtsConfig {
 impl Default for TtsConfig {
     fn default() -> Self {
         Self {
-            dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("supporting_files").join("tts"),
+            dir: crate::paths::supporting_files().join("tts"),
             voice: crate::config::get().speech.voice.clone(),
             length_scale: crate::config::get().speech.length_scale,
             volume: crate::config::get().speech.volume,

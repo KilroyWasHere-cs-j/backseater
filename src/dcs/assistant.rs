@@ -133,7 +133,11 @@ fn answer(
     };
 
     shared.set_voice(VoiceState::Thinking);
-    let passages = manual.search(&question, crate::config::get().voice.passages as usize);
+    let v = &crate::config::get().voice;
+    let passages = manual.search_balanced(&question, v.passages as usize, v.min_per_document as usize);
+    let sources = describe_sources(&passages);
+    println!("[manual] looked at: {sources}");
+    shared.status().voice_note = Some(format!("Looked at: {sources}"));
     if passages.is_empty() {
         return reply(shared, speaker, "I could not find that in the manual.");
     }
@@ -194,4 +198,16 @@ fn capture_binding(shared: &Shared) {
         thread::sleep(Duration::from_millis(50));
     }
     shared.set_voice(VoiceState::Idle);
+}
+
+/// "DCS F-16C Viper Guide p.96, p.98; POBIT_F16V-V3.5-User-Guide part 6" for the status line.
+fn describe_sources(passages: &[&crate::ai::manual::Passage]) -> String {
+    let mut by_doc: Vec<(&str, Vec<&str>)> = Vec::new();
+    for p in passages {
+        match by_doc.iter_mut().find(|(s, _)| *s == p.source) {
+            Some((_, places)) => places.push(&p.place),
+            None => by_doc.push((&p.source, vec![&p.place])),
+        }
+    }
+    by_doc.iter().map(|(s, places)| format!("{s} ({})", places.join(", "))).collect::<Vec<_>>().join("; ")
 }
