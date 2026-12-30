@@ -8,6 +8,7 @@ use std::time::Duration;
 use eframe::egui::{self, Color32, RichText};
 
 use crate::dcs::ptt::{self, Binding};
+use crate::help_ui::HelpPage;
 use crate::settings_ui::SettingsPage;
 use crate::dcs::shared::{LogEntry, Shared, VoiceState};
 use crate::dcs::telemetry::Telemetry;
@@ -44,11 +45,13 @@ pub fn run(shared: Arc<Shared>) -> eframe::Result {
 enum Page {
     Dashboard,
     Settings,
+    Help,
 }
 
 struct App {
     page: Page,
     settings: SettingsPage,
+    help: HelpPage,
     shared: Arc<Shared>,
     /// Every callout id, sorted. Fixed once the window opens.
     ids: Vec<String>,
@@ -58,7 +61,7 @@ struct App {
 impl App {
     fn new(shared: Arc<Shared>) -> Self {
         let ids = shared.lines().ids();
-        Self { page: Page::Dashboard, settings: SettingsPage::new(), shared, ids, filter: String::new() }
+        Self { page: Page::Dashboard, settings: SettingsPage::new(), help: HelpPage::new(), shared, ids, filter: String::new() }
     }
 }
 
@@ -86,6 +89,7 @@ impl eframe::App for App {
                 ui.heading("Backseater");
                 ui.selectable_value(&mut self.page, Page::Dashboard, "Dashboard");
                 ui.selectable_value(&mut self.page, Page::Settings, "Settings");
+                ui.selectable_value(&mut self.page, Page::Help, "Help");
                 ui.separator();
                 let (colour, text) = if connected { (GREEN, "DCS connected") } else { (GREY, "Waiting for DCS") };
                 ui.label(RichText::new("●").color(colour));
@@ -105,6 +109,11 @@ impl eframe::App for App {
             }
             ui.add_space(4.0);
         });
+
+        if self.page == Page::Help {
+            egui::CentralPanel::default().show(ui, |ui| self.help.show(ui));
+            return;
+        }
 
         if self.page == Page::Settings {
             egui::CentralPanel::default().show(ui, |ui| {

@@ -90,6 +90,13 @@ to the folder. Besides that you need DCS with the exporter installed, the `claud
 (Claude Code, logged in) for manual questions, and `pdftotext` for the PDF manuals.
 
 
+## Documentation
+
+The **Help** tab in the app shows the guides, and they are plain Markdown in [`docs/`](docs/):
+[what it is](docs/1-what-it-is.md), [how it works](docs/2-how-it-works.md),
+[how to use it](docs/3-how-to-use.md) and [troubleshooting](docs/4-troubleshooting.md). They are built
+into the program, so edit them and rebuild to change what the Help tab says.
+
 ## Asking the manual (voice)
 
 Optional. Hold the push-to-talk binding (default **Space**, works while DCS has focus),

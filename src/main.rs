@@ -9,6 +9,7 @@ use crate::dcs::trunk_wizard::monitor;
 
 mod ai;
 mod config;
+mod help_ui;
 mod paths;
 mod settings_ui;
 mod shortcut;
